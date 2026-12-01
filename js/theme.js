@@ -41,6 +41,35 @@ function clearAppliedTokens() {
   _appliedTokenKeys = [];
 }
 
+/** Texto shell claro ⇒ cabecera oscura (logo INEGI blanco). */
+function headerToneFromShellText(cssColor) {
+  const s = String(cssColor || "").trim();
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
+  if (hex) {
+    const h = hex[1];
+    if (h.length === 3) {
+      r = parseInt(h[0] + h[0], 16);
+      g = parseInt(h[1] + h[1], 16);
+      b = parseInt(h[2] + h[2], 16);
+    } else {
+      r = parseInt(h.slice(0, 2), 16);
+      g = parseInt(h.slice(2, 4), 16);
+      b = parseInt(h.slice(4, 6), 16);
+    }
+  } else {
+    const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(s);
+    if (!rgb) return null;
+    r = Number(rgb[1]);
+    g = Number(rgb[2]);
+    b = Number(rgb[3]);
+  }
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  return lum >= 0.55 ? "dark" : "light";
+}
+
 /**
  * Aplica tokens CSS del tema activo desde el catálogo (si está cargado).
  * @param {"claro"|"oscuro"} themeName
@@ -65,6 +94,9 @@ export function applyCatalogTokens(themeName) {
     }
     _appliedTokenKeys.push(key);
   }
+  const tone = headerToneFromShellText(tokens["--shell-text"]);
+  if (tone) root.setAttribute("data-header-tone", tone);
+  else root.removeAttribute("data-header-tone");
 }
 
 export async function loadThemeCatalog(force = false) {

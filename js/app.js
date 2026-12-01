@@ -725,12 +725,11 @@ async function onIndicatorSelected(indicator) {
         if (mapElVisor) setMapView(mapElVisor, indicator.viewParam);
       }
       requestAnimationFrame(() => refreshMapViewerPlugins({ includeMapUi: true }));
+      // Solo resize/plugins: un 2º scheduleMunicipioFocus hacía map.stop() y
+      // abortaba el fitBounds esencial (frameo / zoom a medias con INEGI).
       setTimeout(() => {
         invalidateMapSize();
         refreshMapViewerPlugins({ includeMapUi: true });
-        if (state.selectedMunicipio?.cve_mun && isVisorIndicator(state.activeIndicator)) {
-          scheduleAppMunicipioFocus("visor");
-        }
       }, 400);
     });
     setActivePill(indicator.title);
@@ -950,6 +949,40 @@ async function bootstrap() {
 
   await loadAmigoConfig();
 
+  /** Módulo SVTI precargado (evita 1er import lento al elegir entidad). */
+  let _vigenciaModPromise = null;
+  function loadVigenciaBannerMod() {
+    if (!_vigenciaModPromise) {
+      _vigenciaModPromise = import("./vigenciaBanner.js?v=20261028n");
+    }
+    return _vigenciaModPromise;
+  }
+  // Precarga en idle: el banner responde más rápido al primer cambio de entidad.
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(() => {
+      void loadVigenciaBannerMod()
+        .then((m) => m.warmVigenciaBanner?.())
+        .catch(() => {});
+    });
+  } else {
+    window.setTimeout(() => {
+      void loadVigenciaBannerMod()
+        .then((m) => m.warmVigenciaBanner?.())
+        .catch(() => {});
+    }, 0);
+  }
+
+  function refreshVigenciaForTerritory() {
+    const nationalIdle = isNationalMode() && !isEntityPicked();
+    void loadVigenciaBannerMod()
+      .then(({ refreshVigenciaBanner }) =>
+        refreshVigenciaBanner(
+          nationalIdle ? { forceHide: true } : { skipIfNoEnt: true },
+        ),
+      )
+      .catch(() => {});
+  }
+
   function syncBrandFromTerritory() {
     const countryView = isNationalMode() && !isEntityPicked();
     const cve = getActiveCveEnt();
@@ -962,6 +995,7 @@ async function bootstrap() {
 
   onAmigoTerritoryChange(({ cve_ent }) => {
     syncBrandFromTerritory();
+    refreshVigenciaForTerritory();
     invalidateExploradorCache();
     invalidateGeoContextoCache(cve_ent);
     void import("./geographyContextClient.js")
@@ -983,6 +1017,9 @@ async function bootstrap() {
       }
     }
   });
+
+  // Tras config: ya hay cve_ent (estatal) o vista país sin entidad (nacional).
+  refreshVigenciaForTerritory();
 
   const munSelect = document.getElementById("selectMunicipio");
   const munStatus = document.getElementById("municipiosStatus");

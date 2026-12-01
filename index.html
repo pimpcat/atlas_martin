@@ -23,6 +23,8 @@
       var t = localStorage.getItem(k);
       if (t !== "oscuro" && t !== "claro") t = d;
       document.documentElement.setAttribute("data-theme", t);
+      /* Cabecera navy institucional: logo blanco desde el primer paint. */
+      document.documentElement.setAttribute("data-header-tone", "dark");
     })();
   </script>
   <meta charset="utf-8" />
@@ -56,11 +58,12 @@
   <link rel="stylesheet" href="./css/maplibre-gl-geocoder.css" />
   <link rel="stylesheet" href="./css/maplibre-gl-export.css" />
 
-  <link rel="stylesheet" href="./css/layout.css?v=20260928a" />
-  <link rel="stylesheet" href="./css/main.css?v=20260928a" />
-  <link rel="stylesheet" href="./css/home.css?v=20260925b" />
+  <link rel="stylesheet" href="./css/layout.css?v=20261127d" />
+  <link rel="stylesheet" href="./css/main.css?v=20261127d" />
+  <link rel="stylesheet" href="./css/home.css?v=20261127d" />
   <link rel="stylesheet" href="./css/responsive-layout.css" />
   <link rel="stylesheet" href="./css/viewport-fit.css" />
+  <link rel="stylesheet" href="./css/vigencia.css?v=20261028n" />
 </head>
 
 <body>
@@ -709,6 +712,6 @@
     });
   </script>
   <!-- Punto de entrada: orquestador SPA (menú, mapa, indicadores, exportaciones) -->
-  <script type="module" src="./js/app.js?v=20260902c"></script>
+  <script type="module" src="./js/app.js?v=20261127h"></script>
 </body>
 </html>

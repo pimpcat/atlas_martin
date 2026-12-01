@@ -99,6 +99,81 @@ El catálogo vivo `config/visor/catalog.json` (fuente de `seed-gro`) deja el fla
 
 El wizard de Studio arranca con el checkbox **desactivado**; no reactivar en masa al republicar. Morelos u otras instancias ya sembradas se ajustan a mano o con un re-seed.
 
+## Editar INV, ITER, DENUE y CLUES desde el Studio
+
+Se hace en **GroSIG Studio → Visor geográfico → pestaña «Análisis espacial»** (`?view=visor&tab=analysis`). Allí se elige la fuente:
+
+| Fuente | Qué se edita | Dónde se guarda |
+|--------|--------------|-----------------|
+| **INV / ITER** | Secciones (título y orden), campos (columna real de la tabla, etiqueta, suma o promedio), unidad y mensaje de «sin resultados» | `analysis_catalog.json → layers.<id>` |
+| **DENUE / CLUES** | Capas incluidas en el análisis, columnas de la tabla detalle y del Excel, campos a sumar o promediar, desglose del conteo por una columna | `analysis_catalog.json → shared.<familia>` y el flag `capabilities.spatial_analysis` de cada capa en `catalog.json` |
+| **Capas del wizard** | Solo lectura; se editan en *Gestionar capas → Editar* | `catalog.json → spatial_analysis` |
+
+Reglas:
+- Tabla, geometría, SRID y join de ITER **no se editan** desde la interfaz.
+- La API valida cada columna contra `information_schema`: debe existir y, para suma o promedio, ser numérica o texto convertible.
+- Cada guardado deja una copia `analysis_catalog.json.bak.<fecha>`, y **«Deshacer último cambio»** vuelve a la anterior.
+- El motor lee el archivo en vivo: no hace falta reiniciar la API; en el visor basta **Ctrl+F5**.
+
+Ejemplo de `shared` (vacío o ausente = comportamiento de fábrica):
+
+```json
+"shared": {
+  "denue": {
+    "detail_columns": [{ "columna": "nom_estab", "etiqueta": "Establecimiento" }],
+    "conteo_campos": [{ "columna": "per_ocu_num", "etiqueta": "Personal ocupado", "agregacion": "sum" }],
+    "breakdown": { "columna": "per_ocu", "etiqueta": "Estrato de personal", "max_items": 20 }
+  }
+}
+```
+
+La respuesta de `POST /api/analisis/dinamico` en modo conteo añade `resumen_campos` (sumas y promedios) y `desglose` (`filas[{valor, etiqueta, total}]`, `otros`). El visor y el Excel los muestran cuando existen.
+
+API admin (JWT de administrador), bajo `/api/visor/admin/analysis`:
+
+| Método | Ruta | Uso |
+|--------|------|-----|
+| GET | `` | Estado: censales, familias con sus capas, capas del wizard |
+| GET | `/columns/{fuente}` | Columnas de la tabla (`c_inv`, `iter`, `denue`, `clues`) |
+| PUT | `/censales/{id}` | Guardar secciones y UI de INV/ITER |
+| PUT | `/shared/{familia}` | Guardar detalle, sumas y desglose de DENUE/CLUES |
+| PUT | `/layers/{id}/enabled` | Incluir o excluir una capa DENUE/CLUES |
+| POST | `/restore-previous` | Volver a la versión anterior del archivo |
+| GET | `/elements` | Elementos de análisis por reglas |
+| POST | `/elements/preview` | Contar cuántos registros cumplen las reglas (toda la tabla) |
+| POST / PUT / DELETE | `/elements` · `/elements/{id}` | Crear, editar o borrar un elemento |
+| GET | `/values/{familia}/{columna}?q=&label_column=` | Valores existentes con conteo (p. ej. SCIAN: `codigo_act` + `nombre_act`) |
+
+### Elementos de análisis por reglas (DENUE / CLUES)
+
+Permiten analizar subconjuntos de `c_denue` (o `c_clues`) **sin publicar una capa en el mapa** ni crear vistas en Martin. Se definen en la misma pestaña, fuente DENUE o CLUES, sección **«Elementos de análisis (personalizados)»**.
+
+- Cada elemento tiene uno o más **grupos**; dentro de un grupo las reglas se combinan con **Y** y los grupos entre sí con **O**.
+- Operadores: *es alguno de*, *no es ninguno de*, *empieza con* (p. ej. `codigo_act` empieza con `6111`), *contiene* (texto, sin distinguir mayúsculas), *mayor/menor que*, *entre*, *está vacío*, *no está vacío*.
+- `codigo_act` se compara normalizado a dígitos, igual que las capas DENUE del mapa.
+- El botón **Buscar…** lista valores existentes con su conteo (para `codigo_act` busca también por `nombre_act`); **Probar** cuenta coincidencias antes de guardar.
+- En el visor aparecen en *DENUE → Establecimientos*, sección **«Personalizados»** (no se marcan solos), con el detalle, sumas y desglose de `shared.<familia>`.
+- Columnas validadas contra la tabla; los valores viajan siempre como parámetros SQL.
+
+```json
+"elements": {
+  "educacion_basica": {
+    "etiqueta": "Educación básica",
+    "familia": "denue",
+    "enabled": true,
+    "filter": { "groups": [
+      { "rules": [{ "field": "codigo_act", "op": "starts_with", "values": ["61111", "61112"] }] },
+      { "rules": [
+        { "field": "codigo_act", "op": "starts_with", "values": ["6111"] },
+        { "field": "nom_estab", "op": "contains", "values": ["primaria"] }
+      ] }
+    ] }
+  }
+}
+```
+
+En el motor cada elemento se expone como capa `elem_<id>` (modo conteo, grupo `denue` o `salud`).
+
 ## Bloque `spatial_analysis` en el catálogo
 
 Además de `capabilities.spatial_analysis`, las capas Studio llevan un objeto `spatial_analysis`:

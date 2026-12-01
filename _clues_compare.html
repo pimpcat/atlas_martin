@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>CLUES compare</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <h1>CLUES compare runner</h1>
+  <input id="origen" type="file" />
+  <input id="empaq" type="file" />
+  <button id="go" type="button">Compare</button>
+  <pre id="out">idle</pre>
+  <script>
+  function normHeader(h) {
+    let s = String(h || '').trim().toLowerCase();
+    s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    s = s.replace(/ñ/g, 'n');
+    s = s.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    return s;
+  }
+
+  // Minimal EXCEL_TO_DB mirror for diagnosis (key aliases from clues_adapt.py)
+  const EXCEL_TO_DB = {
+    clues:'clues', clave_institucion:'cve_inst', clave_de_la_institucion:'cve_inst',
+    nombre_de_la_institucion:'nom_insti', nombre_institucion:'nom_insti',
+    clave_de_la_entidad:'cve_ent', clave_entidad:'cve_ent',
+    nombre_de_la_entidad:'ent', nombre_entidad:'ent', entidad:'ent',
+    clave_del_municipio:'cve_mun', clave_municipio:'cve_mun',
+    nombre_del_municipio:'mun', nombre_municipio:'mun', municipio:'mun',
+    clave_de_la_localidad:'cve_loc', clave_localidad:'cve_loc',
+    nombre_de_la_localidad:'loc', nombre_localidad:'loc', localidad:'loc',
+    nombre_comercial:'nom_comer',
+    clave_estrato_unidad:'cve_estrun', clave_de_estrato_de_la_unidad:'cve_estrun',
+    estrato_unidad:'estruni', nombre_de_estrato_de_la_unidad:'estruni',
+    ultimo_movimiento:'ultmov', clave_ultimo_movimiento:'cve_ultmov',
+    clave_de_ultimo_movimiento:'cve_ultmov',
+    latitud:'y', longitud:'x'
+  };
+
+  const TABLE_ATTR_COLUMNS = [
+    'x','y','clues','cve_inst','nom_insti','cve_ent','ent','cve_mun','mun','cve_loc','loc',
+    'cve_juris','juris','cve_tipoes','nom_est','cve_tipolo','nom_tipolo','cve_subtip','nom_subtip',
+    'nom_uni','nom_comer','cve_vial','tipo_vial','vial','num_ext','num_int','cve_tipoas','tipo_ase',
+    'asenta','cp','ref_domi','cve_status','status_ope','rfc_esta','tel_esta1','ext_esta1','tel_esta2',
+    'ext_esta2','fecha_cons','fech_incio','cve_unimov','unimovil','unimovil_e','unimov_mod','cve_unim_1',
+    'unimovilp','cve_unitip','unimov_tip','cve_unim_2','unimovil_t','cve_insadm','nom_insadm','cve_nivate',
+    'nivate','cve_estrun','estruni','cve_tipobr','tipobra','cve_propin','proinm','obs_regi','cve_ultmov',
+    'ultmov','fecha_ultm','com_vali','cve_motbaj','motbaja','fecha_baja'
+  ];
+
+  function resolveDb(header) {
+    const key = normHeader(header);
+    if (!key) return null;
+    if (EXCEL_TO_DB[key]) return EXCEL_TO_DB[key];
+    let compact = key.replace(/_de_(la|el|los|las)_/g, '_').replace(/_de_/g, '_');
+    if (EXCEL_TO_DB[compact]) return EXCEL_TO_DB[compact];
+    if (TABLE_ATTR_COLUMNS.includes(key)) return key;
+    if (TABLE_ATTR_COLUMNS.includes(compact)) return compact;
+    return null;
+  }
+
+  function buildHeaderMap(headers) {
+    const mapping = {};
+    const used = new Set();
+    headers.forEach((h, idx) => {
+      const db = resolveDb(h);
+      if (!db || used.has(db)) return;
+      mapping[idx] = db;
+      used.add(db);
+    });
+    return mapping;
+  }
+
+  function empty(v) {
+    return v == null || String(v).trim() === '';
+  }
+
+  function pad(val, width) {
+    const s = String(val == null ? '' : val).replace(/\D/g, '');
+    if (!s) return '';
+    return s.padStart(width, '0').slice(-width);
+  }
+
+  async function readFile(input) {
+    const f = input.files[0];
+    if (!f) throw new Error('missing file ' + input.id);
+    return await f.arrayBuffer();
+  }
+
+  async function compare() {
+    const origenBuf = await readFile(document.getElementById('origen'));
+    const empaqBuf = await readFile(document.getElementById('empaq'));
+    const origen = XLSX.read(new Uint8Array(origenBuf), {type:'array'});
+    const empaq = XLSX.read(new Uint8Array(empaqBuf), {type:'array'});
+    const oRows = XLSX.utils.sheet_to_json(origen.Sheets[origen.SheetNames[0]], {header:1, defval:null, raw:true});
+    const eRows = XLSX.utils.sheet_to_json(empaq.Sheets[empaq.SheetNames[0]], {header:1, defval:null, raw:true});
+    const oH = (oRows[0] || []).map(h => h == null ? null : String(h));
+    const eH = (eRows[0] || []).map(h => h == null ? null : String(h));
+    const colmap = buildHeaderMap(oH);
+    const mapped = Object.entries(colmap).map(([i, db]) => ({idx:+i, header:oH[+i], norm:normHeader(oH[+i]), db}));
+    const unmapped = [];
+    oH.forEach((h, i) => {
+      if (colmap[i] != null) return;
+      if (!h || !String(h).trim()) return;
+      const resolved = resolveDb(h);
+      unmapped.push({idx:i, header:h, norm:normHeader(h), resolve_db_column:resolved, reason: resolved ? 'duplicate_db_target' : 'no_mapping'});
+    });
+
+    // DBF collisions
+    const trunc = {};
+    const collisions = {};
+    TABLE_ATTR_COLUMNS.forEach(c => {
+      const t = c.slice(0,10);
+      trunc[c] = t;
+      (collisions[t] = collisions[t] || []).push(c);
+    });
+    const dbfCollisions = Object.fromEntries(Object.entries(collisions).filter(([,v]) => v.length > 1));
+
+    const oDbToIdx = Object.fromEntries(Object.entries(colmap).map(([i,db]) => [db, +i]));
+    const eDbToIdx = {};
+    eH.forEach((h, i) => {
+      const name = String(h || '').trim();
+      if (TABLE_ATTR_COLUMNS.includes(name)) eDbToIdx[name] = i;
+      else {
+        const db = resolveDb(h);
+        if (db && eDbToIdx[db] == null) eDbToIdx[db] = i;
+      }
+    });
+
+    const oCluesIdx = oDbToIdx.clues != null ? oDbToIdx.clues : oH.findIndex(h => normHeader(h) === 'clues');
+    const oEntIdx = oDbToIdx.cve_ent;
+    const eCluesIdx = eDbToIdx.clues != null ? eDbToIdx.clues : eH.findIndex(h => String(h).toLowerCase() === 'clues');
+
+    const eByClues = {};
+    for (let r = 1; r < eRows.length; r++) {
+      const row = eRows[r] || [];
+      const clues = String(row[eCluesIdx] || '').trim();
+      if (clues) eByClues[clues] = row;
+    }
+
+    const guerrero = [];
+    for (let r = 1; r < oRows.length; r++) {
+      const row = oRows[r] || [];
+      if (pad(row[oEntIdx], 2) !== '12') continue;
+      const clues = String(row[oCluesIdx] || '').trim();
+      if (clues) guerrero.push([clues, row]);
+    }
+
+    const FOCUS = ['clues','ent','mun','loc','nom_insti','nom_comer','cve_ent','cve_mun','cve_loc','estruni','ultmov'];
+    const counts = {};
+    const samples = [];
+    let checked = 0;
+    const aggregateLimit = Math.min(200, guerrero.length);
+    for (let i = 0; i < aggregateLimit; i++) {
+      const [clues, orow] = guerrero[i];
+      const erow = eByClues[clues];
+      if (!erow) continue;
+      checked++;
+      const emptyHere = [];
+      TABLE_ATTR_COLUMNS.forEach(db => {
+        const ov = orow[oDbToIdx[db]];
+        const ev = erow[eDbToIdx[db]];
+        if (!empty(ov) && empty(ev)) {
+          counts[db] = (counts[db] || 0) + 1;
+          emptyHere.push(db);
+        }
+      });
+      if (samples.length < 5) {
+        const focus = {};
+        FOCUS.forEach(db => {
+          focus[db] = {
+            origen: orow[oDbToIdx[db]] ?? null,
+            empaquetado: erow[eDbToIdx[db]] ?? null,
+            origen_mapped: oDbToIdx[db] != null,
+            empaq_col_present: eDbToIdx[db] != null
+          };
+        });
+        const extras = {};
+        emptyHere.forEach(db => {
+          if (FOCUS.includes(db)) return;
+          extras[db] = {origen: orow[oDbToIdx[db]] ?? null, empaquetado: erow[eDbToIdx[db]] ?? null};
+        });
+        samples.push({clues, focus, origen_filled_empaq_empty: emptyHere, extras_empty_in_empaq: extras});
+      }
+    }
+
+    const systematic = Object.entries(counts)
+      .filter(([,c]) => checked && c >= Math.max(1, Math.floor(checked * 0.8)))
+      .sort((a,b) => b[1]-a[1])
+      .map(([f]) => f);
+
+    const result = {
+      origen_headers: {count: oH.length, names: oH},
+      empaquetado_headers: {count: eH.length, names: eH},
+      mapping: {
+        mapped_count: Object.keys(colmap).length,
+        mapped,
+        unmapped,
+        mapped_db_columns: [...new Set(Object.values(colmap))].sort(),
+        missing_table_cols: TABLE_ATTR_COLUMNS.filter(c => !Object.values(colmap).includes(c))
+      },
+      dbf_10char: {
+        collisions: dbfCollisions,
+        empaquetado_vs_table: {
+          in_table_exact: eH.filter(h => TABLE_ATTR_COLUMNS.includes(String(h))),
+          not_in_table: eH.filter(h => h && !TABLE_ATTR_COLUMNS.includes(String(h))),
+          table_missing_in_empaq: TABLE_ATTR_COLUMNS.filter(c => !eH.map(String).includes(c))
+        }
+      },
+      guerrero_origen_count: guerrero.length,
+      sample_rows: samples,
+      aggregate: {
+        guerrero_matched_checked: checked,
+        fields_origen_filled_empaq_empty_counts: counts,
+        systematic_empty: systematic
+      },
+      empty_vs_unmapped_correlation: {
+        systematic_empty_also_missing_from_map: systematic.filter(f => !Object.values(colmap).includes(f)),
+        unmapped_header_norms: unmapped.map(u => u.norm)
+      },
+      proposed_EXCEL_TO_DB_aliases: unmapped.filter(u => u.reason === 'no_mapping').map(u => ({
+        excel_header: u.header,
+        norm_key_for_EXCEL_TO_DB: u.norm
+      }))
+    };
+    document.getElementById('out').textContent = JSON.stringify(result, null, 2);
+    window.__cluesCompareResult = result;
+    return result;
+  }
+
+  document.getElementById('go').addEventListener('click', () => compare().catch(e => {
+    document.getElementById('out').textContent = String(e);
+  }));
+  window.__cluesCompare = compare;
+  window.__cluesCompareReady = true;
+  </script>
+</body>
+</html>

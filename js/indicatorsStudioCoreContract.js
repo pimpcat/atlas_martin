@@ -3,6 +3,20 @@
  */
 
 const NIVELES = ["NACIONAL", "ENTIDAD", "MUNICIPIO"];
+const NIVEL_LABELS = { NACIONAL: "País", ENTIDAD: "Estado", MUNICIPIO: "Municipio" };
+
+/** Nombre libre → clave interna válida (minúsculas, números y _). */
+export function slugifyClave(text, maxLen = 48) {
+  let s = String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .replace(/_+/g, "_");
+  if (s && !/^[a-z]/.test(s)) s = `v_${s}`;
+  return s.slice(0, maxLen).replace(/_+$/g, "");
+}
 
 /** @type {Array<{clave:string,nombre:string,periodo:string,principal:boolean,orden:number,niveles:string[]}>} */
 let _metrics = [];
@@ -167,37 +181,56 @@ export function renderMetricsEditor(host, opts = {}) {
         `<label class="form-check form-check-inline small mb-0">
           <input type="checkbox" class="form-check-input" data-m-nivel value="${n}" ${
           (m.niveles || []).includes(n) ? "checked" : ""
-        } /> ${n}
+        } /> ${NIVEL_LABELS[n] || n}
         </label>`
     ).join("");
     row.innerHTML = `
       <div class="row g-2 align-items-end">
-        <div class="col-md-3">
-          <label class="form-label small mb-0">Clave métrica</label>
-          <input class="form-control form-control-sm" data-m-clave pattern="[a-z][a-z0-9_]*"
-            value="${escapeAttr(m.clave)}" placeholder="pob_tot" />
-        </div>
-        <div class="col-md-3">
-          <label class="form-label small mb-0">Nombre</label>
+        <div class="col-md-4">
+          <label class="form-label small mb-0">Nombre del dato</label>
           <input class="form-control form-control-sm" data-m-nombre
             value="${escapeAttr(m.nombre)}" placeholder="Población total" />
         </div>
         <div class="col-md-2">
-          <label class="form-label small mb-0">Periodo molde</label>
+          <label class="form-label small mb-0">Año de los datos</label>
           <input class="form-control form-control-sm" data-m-periodo
             value="${escapeAttr(m.periodo)}" placeholder="2020" />
         </div>
         <div class="col-md-2">
-          <label class="form-check small mt-4">
+          <label class="form-check small mt-4" title="El valor que ordena el ranking por defecto">
             <input type="radio" class="form-check-input" name="coreMetricPrincipal" data-m-principal
               ${m.principal ? "checked" : ""} /> Principal
           </label>
         </div>
         <div class="col-md-2 text-end">
-          <button type="button" class="btn btn-sm btn-outline-danger" data-m-remove title="Quitar métrica">Quitar</button>
+          <button type="button" class="btn btn-sm btn-outline-danger" data-m-remove title="Quitar este valor">Quitar</button>
         </div>
-        <div class="col-12">${nivChecks}</div>
+        <div class="col-md-2">
+          <label class="form-label small mb-0">Clave interna</label>
+          <input class="form-control form-control-sm font-monospace" data-m-clave pattern="[a-z][a-z0-9_]*"
+            value="${escapeAttr(m.clave)}" placeholder="auto" title="Se genera del nombre; solo minúsculas, números y _" />
+        </div>
+        <div class="col-12 small"><span class="text-muted me-2">Disponible para:</span>${nivChecks}</div>
       </div>`;
+    const claveInp = row.querySelector("[data-m-clave]");
+    const nombreInp = row.querySelector("[data-m-nombre]");
+    if (claveInp && nombreInp) {
+      if (!m.clave) claveInp.dataset.auto = "1";
+      claveInp.addEventListener("input", () => {
+        delete claveInp.dataset.auto;
+      });
+      nombreInp.addEventListener("input", () => {
+        if (claveInp.dataset.auto === "1") {
+          const base = slugifyClave(nombreInp.value);
+          const periodo = row.querySelector("[data-m-periodo]")?.value?.trim() || "";
+          const suf = periodo.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+          claveInp.value = suf && base ? `${base}_${suf}`.slice(0, 60) : base;
+        }
+      });
+      row.querySelector("[data-m-periodo]")?.addEventListener("input", () => {
+        nombreInp.dispatchEvent(new Event("input"));
+      });
+    }
     row.querySelector("[data-m-remove]")?.addEventListener("click", () => {
       readDomIntoState(host);
       if (_metrics.length <= 1) {
@@ -229,17 +262,17 @@ export function buildCoreContractFromForm(formIds) {
   const tema = (formIds.tema?.value || "").trim() || null;
   const descripcion = (formIds.descripcion?.value || "").trim() || null;
   const metrics = _metrics.filter((m) => m.clave);
-  if (!clave) throw new Error("Indique la clave CORE del indicador.");
+  if (!clave) throw new Error("Escriba el nombre del indicador (la clave interna se genera sola).");
   if (!/^[a-z][a-z0-9_]*$/.test(clave)) {
-    throw new Error("Clave CORE inválida (minúsculas, números y _).");
+    throw new Error("La clave interna solo admite minúsculas, números y _ (y debe empezar con letra).");
   }
-  if (!metrics.length) throw new Error("Añada al menos una métrica con clave.");
+  if (!metrics.length) throw new Error("Agregue al menos un valor con su nombre.");
   for (const m of metrics) {
     if (!/^[a-z][a-z0-9_]*$/.test(m.clave)) {
-      throw new Error(`Clave de métrica inválida: ${m.clave}`);
+      throw new Error(`La clave interna «${m.clave}» no es válida (minúsculas, números y _).`);
     }
     if (!m.niveles?.length) {
-      throw new Error(`La métrica «${m.clave}» necesita al menos un nivel.`);
+      throw new Error(`El valor «${m.nombre || m.clave}» necesita al menos un nivel (País, Estado o Municipio).`);
     }
   }
   return {

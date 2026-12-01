@@ -39,22 +39,25 @@ export function fitMapToFeatures(map, features, options = {}) {
     maxZoom,
     duration = 0,
     animate = duration > 0,
+    essential = animate,
   } = options;
   map.fitBounds(bounds, {
     padding,
     maxZoom,
     duration: animate ? duration : 0,
     animate,
+    // essential: no frenar el vuelo mientras el WMTS INEGI sigue bajando tiles.
+    essential: Boolean(essential),
   });
   return true;
 }
 
 /**
- * Encuadra el mapa a features de una fuente Martin (reintenta en idle hasta cargar tiles).
+ * Encuadra el mapa a features de una fuente Martin.
+ * Reintenta por tiempo (no idle): idle espera teselas del basemap INEGI.
  */
 export function fitMapToMartinSource(map, sourceId, sourceLayer, options = {}) {
   // Martin puede tardar en estar disponible (tiles/DB) tras un arranque.
-  // Subimos el número de reintentos para que el auto-zoom no falle en un arranque lento.
   const { filter, maxAttempts = 30, fallbackBounds, ...fitOpts } = options;
   let attempts = 0;
 
@@ -72,7 +75,7 @@ export function fitMapToMartinSource(map, sourceId, sourceLayer, options = {}) {
     }
     if (attempts < maxAttempts) {
       attempts += 1;
-      map.once("idle", tryFit);
+      setTimeout(tryFit, 120);
       return false;
     }
     if (fallbackBounds) {
@@ -81,17 +84,14 @@ export function fitMapToMartinSource(map, sourceId, sourceLayer, options = {}) {
         maxZoom: fitOpts.maxZoom,
         duration: fitOpts.duration ?? 0,
         animate: Boolean(fitOpts.animate && (fitOpts.duration ?? 0) > 0),
+        essential: true,
       });
       return true;
     }
     return false;
   };
 
-  if (map.isStyleLoaded()) {
-    tryFit();
-  } else {
-    map.once("load", () => map.once("idle", tryFit));
-  }
+  setTimeout(tryFit, 0);
 }
 
 /** Encuadre con bbox PostGIS CORE (amigo) o legacy atlas. */
@@ -123,6 +123,7 @@ export async function fitMapToMunicipioExtent(map, cve_mun, options = {}) {
         maxZoom,
         duration: animate ? duration : 0,
         animate,
+        essential: Boolean(animate),
       },
     );
     return true;
@@ -131,9 +132,9 @@ export async function fitMapToMunicipioExtent(map, cve_mun, options = {}) {
   }
 }
 
-/** Encuadra a un municipio (reintentos en idle; fallback si no hay API). */
+/** Encuadra a un municipio (reintentos por tiempo; no idle del basemap). */
 export function fitToMunicipioWhenReady(map, sourceId, sourceLayer, cve_mun, munFilter, options = {}) {
-  // Si el primer intento ocurre mientras las tiles todavía no responden,
+  // Si el primer intento ocurre mientras las tiles Martin aún no responden,
   // no queremos que el auto-zoom se rinda demasiado pronto.
   const { maxAttempts = 30, fallbackBounds, ...fitOpts } = options;
   let attempts = 0;
@@ -150,7 +151,7 @@ export function fitToMunicipioWhenReady(map, sourceId, sourceLayer, cve_mun, mun
 
     if (attempts < maxAttempts) {
       attempts += 1;
-      map.once("idle", tryFit);
+      setTimeout(tryFit, 120);
       return false;
     }
     if (fallbackBounds) {
@@ -159,16 +160,13 @@ export function fitToMunicipioWhenReady(map, sourceId, sourceLayer, cve_mun, mun
         maxZoom: fitOpts.maxZoom,
         duration: fitOpts.duration ?? 0,
         animate: Boolean(fitOpts.animate && (fitOpts.duration ?? 0) > 0),
+        essential: true,
       });
     }
     return false;
   };
 
-  if (map.isStyleLoaded()) {
-    map.once("idle", tryFit);
-  } else {
-    map.once("load", () => map.once("idle", tryFit));
-  }
+  setTimeout(tryFit, 0);
 }
 
 export function findMunicipioFeature(map, sourceId, sourceLayer, cve_mun) {

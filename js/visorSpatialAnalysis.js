@@ -11,6 +11,7 @@ import { getLastDrawnPolygonFeature, formatDrawArea, normalizePolygonForAnalysis
 import { loadVisorCatalog, getAnalysisCatalog, getVisorCatalog } from "./visorCatalog.js";
 import { getActiveBufferFeature } from "./visorBuffer.js";
 import {
+  fetchCapasAnalisis,
   fetchCapasIntersectantes,
   fetchColumnasCapa,
   ejecutarAnalisisDinamico,
@@ -107,6 +108,8 @@ export function resetSpatialAnalysisUiCatalog() {
   _analysisCatalogReady = false;
   _capaUiById = {};
   _countCapaUiById = {};
+  _catalogCapasCache = null;
+  _catalogCapasPromise = null;
 }
 
 function rebuildCountCapaUiFromCapas(capas) {
@@ -181,8 +184,76 @@ let _intersectCacheKey = null;
 let _intersectCacheCapas = null;
 let _intersectFetchPromise = null;
 let _prefetchTimer = null;
+/** Catálogo completo (GET /analisis/capas) — sin olfato PostGIS. */
+let _catalogCapasCache = null;
+let _catalogCapasPromise = null;
+/** Evita que una intersección lenta pise un polígono/modal más reciente. */
+let _capasSelectSeq = 0;
 
 const STATIC_CAPA_IDS = new Set(["c_inv", "iter"]);
+
+async function ensureCatalogCapas() {
+  if (_catalogCapasCache) return _catalogCapasCache;
+  if (_catalogCapasPromise) return _catalogCapasPromise;
+  _catalogCapasPromise = fetchCapasAnalisis()
+    .then((capas) => {
+      _catalogCapasCache = capas || [];
+      return _catalogCapasCache;
+    })
+    .catch((err) => {
+      _catalogCapasCache = null;
+      throw err;
+    })
+    .finally(() => {
+      _catalogCapasPromise = null;
+    });
+  return _catalogCapasPromise;
+}
+
+/**
+ * Pinta el picker con una lista de capas (catálogo provisional o intersección).
+ * @param {object[]} capas
+ * @param {{ keepSelection?: boolean }} [opts]
+ */
+function paintCapasPicker(capas, opts = {}) {
+  const trigger = _modalEl?.querySelector("#visorSpatialCapaPickerBtn");
+  const keepSelection = opts.keepSelection !== false;
+  const prev = keepSelection ? _selectedCapaId : "";
+
+  _capas = capas || [];
+  rebuildCountCapaUiFromCapas(_capas);
+  const split = splitIntersectCapas(_capas);
+  _capasDenue = split.denue;
+
+  if (!_capas.length) {
+    if (trigger) {
+      trigger.disabled = true;
+      trigger.textContent = "— Sin capas —";
+    }
+    closeCapaPickerPanel();
+    return false;
+  }
+
+  buildCapaPickerPanel();
+  const dropdownCapas = capasForDropdown(_capas);
+  const stillValid =
+    prev &&
+    (prev === DENUE_PANEL_CAPA_ID
+      ? _capasDenue.length > 0
+      : _capas.some((c) => (c.id || c.tabla) === prev));
+  if (!stillValid) {
+    _selectedCapaId = dropdownCapas[0]?.id || dropdownCapas[0]?.tabla || "";
+    if (!_selectedCapaId && _capasDenue.length) _selectedCapaId = DENUE_PANEL_CAPA_ID;
+  } else {
+    _selectedCapaId = prev;
+  }
+  syncCapaPickerSummary();
+  highlightCapaPickerSelection();
+  if (trigger) trigger.disabled = false;
+  syncRunButtonState();
+  void onCapaChange();
+  return true;
+}
 
 function polygonCacheKey(feature) {
   const feat = normalizePolygonForAnalysis(feature) || feature;
@@ -229,6 +300,9 @@ function prefetchIntersectCapas() {
   _intersectCacheKey = key;
   _intersectCacheCapas = null;
   const cve_mun = _getCveMun?.() || null;
+  // Calentar catálogo + UI en paralelo (baratos); el olfato PostGIS sigue en background.
+  void ensureAnalysisUiCatalog();
+  void ensureCatalogCapas();
   _intersectFetchPromise = fetchCapasIntersectantes({ geojson: feat, cve_mun })
     .then((capas) => {
       _intersectCacheCapas = capas;
@@ -656,6 +730,9 @@ function ensureTriggerButton(map) {
   btn.innerHTML =
     "<span class=\"visor-spatial-trigger__icon\" aria-hidden=\"true\">📊</span> Iniciar Análisis Espacial";
   btn.addEventListener("click", () => openSpatialModal());
+  // Adelantar intersección al pasar el mouse / toque (antes del clic).
+  btn.addEventListener("pointerenter", () => prefetchIntersectCapas(), { passive: true });
+  btn.addEventListener("pointerdown", () => prefetchIntersectCapas(), { passive: true });
   const host = ensureVisorToolsExtrasHost(map);
   if (host) host.appendChild(btn);
   else map.getContainer().appendChild(btn);
@@ -828,6 +905,7 @@ async function loadCapasSelect() {
   const runBtn = _modalEl?.querySelector("#visorSpatialRunBtn");
   if (!trigger) return;
 
+  const seq = ++_capasSelectSeq;
   const feat = getAnalysisTargetFeature();
   if (!feat) {
     trigger.disabled = true;
@@ -838,41 +916,50 @@ async function loadCapasSelect() {
     return;
   }
 
-  trigger.disabled = true;
-  trigger.textContent = "Comprobando capas…";
+  // 1) Pintar YA con catálogo (sin PostGIS / sin DENUE pesado).
+  // 2) Afinar en segundo plano con capas-intersectantes.
   wrap?.classList.add("d-none");
   closeCapaPickerPanel();
+  if (!_capas.length) {
+    trigger.disabled = true;
+    trigger.textContent = "Cargando capas…";
+  }
   if (runBtn) runBtn.disabled = true;
-  setStatus("Comprobando intersecciones…", "info");
 
   try {
-    const intersectCapas = await resolveIntersectCapas(feat);
-    _capas = intersectCapas;
     await ensureAnalysisUiCatalog();
-    rebuildCountCapaUiFromCapas(intersectCapas);
-    const split = splitIntersectCapas(intersectCapas);
-    _capasDenue = split.denue;
-
-    if (!_capas.length) {
-      trigger.textContent = "— Sin capas intersectantes —";
-      setStatus(NO_INTERSECT_MSG, true);
+    const catalogCapas = await ensureCatalogCapas();
+    if (seq !== _capasSelectSeq) return;
+    if (!paintCapasPicker(catalogCapas, { keepSelection: false })) {
+      trigger.textContent = "— Sin capas —";
+      setStatus("No hay capas habilitadas para análisis espacial.", true);
       return;
     }
-
-    buildCapaPickerPanel();
-    const dropdownCapas = capasForDropdown(intersectCapas);
-    if (!_selectedCapaId && dropdownCapas.length) {
-      const first = dropdownCapas[0];
-      _selectedCapaId = first.id || first.tabla || "";
-      syncCapaPickerSummary();
-      highlightCapaPickerSelection();
-    }
-    setStatus("");
-    await onCapaChange();
-    syncRunButtonState();
+    setStatus("Listo · afinando capas con datos en el área…", "info");
   } catch (err) {
+    if (seq !== _capasSelectSeq) return;
+    trigger.disabled = true;
     trigger.textContent = "— Error —";
-    setStatus(err.message || "No se pudo comprobar la intersección con las capas.", true);
+    setStatus(err.message || "No se pudo cargar el catálogo de capas.", true);
+    return;
+  }
+
+  // Olfato PostGIS (incluye DENUE): no bloquea el uso del modal.
+  prefetchIntersectCapas();
+  try {
+    const intersectCapas = await resolveIntersectCapas(feat);
+    if (seq !== _capasSelectSeq) return;
+    if (intersectCapas?.length) {
+      paintCapasPicker(intersectCapas, { keepSelection: true });
+      setStatus("");
+    } else {
+      // Mantener catálogo usable para la demo; el execute devolverá 0 si no hay datos.
+      setStatus(NO_INTERSECT_MSG, "info");
+    }
+  } catch {
+    if (seq !== _capasSelectSeq) return;
+    // Catálogo provisional ya está; no tumbar la UI por un olfato lento/fallido.
+    setStatus("");
   }
 }
 
@@ -917,8 +1004,12 @@ async function onCapaChange() {
   _ordenCampos = buildOrdenCampos(_seccionesUI);
   const camposUI = _seccionesUI.flatMap((s) => s.campos);
 
-  if (STATIC_CAPA_IDS.has(tabla)) {
-    _columnas = camposUI.map((c) => ({ ...c, agregacion: "sum" }));
+  // INV/ITER y capas Studio con secciones: usar catálogo (sin round-trip a /columnas).
+  if (STATIC_CAPA_IDS.has(tabla) || camposUI.length) {
+    _columnas = camposUI.map((c) => ({
+      ...c,
+      agregacion: c.agregacion || "sum",
+    }));
     wrap.classList.remove("d-none");
     renderFieldCheckboxes();
     if (runBtn) runBtn.disabled = _columnas.length === 0;
@@ -930,31 +1021,21 @@ async function onCapaChange() {
   setStatus("Cargando indicadores…", "info");
   try {
     const apiCols = await fetchColumnasCapa(tabla);
-    const apiMap = new Map((apiCols || []).map((c) => [c.columna, c]));
-    if (camposUI.length) {
-      _columnas = camposUI
-        .filter((c) => apiMap.has(c.columna))
-        .map((c) => ({
-          ...c,
-          agregacion: apiMap.get(c.columna)?.agregacion || c.agregacion || "sum",
-        }));
-    } else {
-      _columnas = (apiCols || []).map((c) => ({
-        columna: c.columna,
-        etiqueta: c.etiqueta || c.columna,
-        agregacion: c.agregacion || "sum",
-      }));
-    }
+    _columnas = (apiCols || []).map((c) => ({
+      columna: c.columna,
+      etiqueta: c.etiqueta || c.columna,
+      agregacion: c.agregacion || "sum",
+    }));
     wrap.classList.remove("d-none");
     renderFieldCheckboxes();
     if (runBtn) runBtn.disabled = _columnas.length === 0;
     setStatus("");
   } catch {
-    _columnas = [...camposUI];
+    _columnas = [];
     wrap.classList.remove("d-none");
     renderFieldCheckboxes();
-    if (runBtn) runBtn.disabled = false;
-    setStatus("");
+    if (runBtn) runBtn.disabled = true;
+    setStatus("No se pudieron cargar los indicadores de la capa.", true);
   }
   syncRunButtonState();
   };
@@ -989,16 +1070,18 @@ function renderDenueFieldCheckboxes() {
     return (c.etiqueta || c.id || "").toLowerCase().includes(filter);
   });
 
-  if (!filter) {
-    const head = document.createElement("div");
-    head.className = "visor-spatial-field-section";
-    head.textContent = "Tipos de establecimiento";
-    list.appendChild(head);
-  }
-
   const autoCheckAll = !filter && prev.size === 0;
+  const tipos = filtered.filter((c) => !c.personalizado);
+  const personalizados = filtered.filter((c) => c.personalizado);
+  const ordered = [...tipos, ...personalizados];
 
-  for (const c of filtered) {
+  for (const c of ordered) {
+    if (!filter && (c === tipos[0] || c === personalizados[0])) {
+      const head = document.createElement("div");
+      head.className = "visor-spatial-field-section";
+      head.textContent = c.personalizado ? "Personalizados" : "Tipos de establecimiento";
+      list.appendChild(head);
+    }
     const id = c.id || c.tabla;
     const cbId = `vsp-denue-${id}`;
     const row = document.createElement("div");
@@ -1008,7 +1091,7 @@ function renderDenueFieldCheckboxes() {
       <label class="form-check-label visor-spatial-field-label-only" for="${cbId}">${escapeHtml(c.etiqueta || id)}</label>
     `;
     const cb = row.querySelector("input");
-    if (cb && (prev.has(id) || autoCheckAll)) cb.checked = true;
+    if (cb && (prev.has(id) || (autoCheckAll && !c.personalizado))) cb.checked = true;
     cb?.addEventListener("change", () => {
       syncCapaPickerSummary();
       syncRunButtonState();
@@ -1177,6 +1260,48 @@ function detailCellClass(field) {
   return "text-center";
 }
 
+function formatNumero(value, agregacion) {
+  if (value == null || value === "") return "—";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return escapeHtml(value);
+  return n.toLocaleString("es-MX", { maximumFractionDigits: agregacion === "avg" ? 2 : 0 });
+}
+
+function aggLabel(agregacion) {
+  return agregacion === "avg" ? "promedio" : "suma";
+}
+
+/** Tabla «Indicador | Valor» con sumas/promedios calculados sobre los elementos contados. */
+function renderResumenCampos(campos) {
+  if (!Array.isArray(campos) || !campos.length) return "";
+  let html =
+    "<div class=\"table-responsive atlas-scroll mt-2\"><table class=\"table table-sm table-striped visor-spatial-table\">" +
+    "<thead><tr><th>Indicador</th><th class=\"text-end\">Valor</th></tr></thead><tbody>";
+  for (const c of campos) {
+    html +=
+      `<tr><td>${escapeHtml(c.etiqueta || c.columna)} <span class="text-muted small">(${aggLabel(c.agregacion)})</span></td>` +
+      `<td class="text-end fw-semibold">${formatNumero(c.valor, c.agregacion)}</td></tr>`;
+  }
+  return `${html}</tbody></table></div>`;
+}
+
+/** Tabla de desglose del conteo por una columna. */
+function renderDesglose(desglose, title) {
+  if (!desglose || !Array.isArray(desglose.filas) || !desglose.filas.length) return "";
+  let html =
+    `<div class="visor-spatial-detail-block mt-3">` +
+    `<h4 class="h6 fw-semibold mb-2">${escapeHtml(title || `Desglose por ${desglose.etiqueta || desglose.columna}`)}</h4>` +
+    "<div class=\"table-responsive atlas-scroll\"><table class=\"table table-sm table-striped visor-spatial-table mb-0\">" +
+    `<thead><tr><th>${escapeHtml(desglose.etiqueta || desglose.columna)}</th><th class="text-end">Total</th></tr></thead><tbody>`;
+  for (const f of desglose.filas) {
+    html += `<tr><td>${escapeHtml(f.etiqueta || f.valor)}</td><td class="text-end fw-semibold">${Number(f.total || 0).toLocaleString("es-MX")}</td></tr>`;
+  }
+  if (desglose.otros) {
+    html += `<tr><td class="fst-italic">Otros</td><td class="text-end fw-semibold">${Number(desglose.otros).toLocaleString("es-MX")}</td></tr>`;
+  }
+  return `${html}</tbody></table></div></div>`;
+}
+
 /** Envuelve tablas de detalle (CLUES / DENUE) en panel colapsable (cerrado por defecto). */
 function buildDetailToggleSection(detailHtml, label) {
   if (!detailHtml?.trim()) return "";
@@ -1274,15 +1399,34 @@ function renderResults(data) {
   metaHtml += "</tbody></table></div>";
 
   if (data.modo === "conteo_multi" && Array.isArray(data.filas)) {
+    const extraCols =
+      data.filas.find((f) => Array.isArray(f.resumen_campos) && f.resumen_campos.length)?.resumen_campos || [];
     let tbl =
       "<div class=\"table-responsive atlas-scroll\"><table class=\"table table-sm table-striped visor-spatial-table\">" +
-      "<thead><tr><th>Establecimiento</th><th class=\"text-end\">Total de elementos</th></tr></thead><tbody>";
+      "<thead><tr><th>Establecimiento</th><th class=\"text-end\">Total de elementos</th>";
+    for (const c of extraCols) {
+      tbl += `<th class="text-end">${escapeHtml(c.etiqueta || c.columna)} <span class="text-muted small">(${aggLabel(c.agregacion)})</span></th>`;
+    }
+    tbl += "</tr></thead><tbody>";
     for (const fila of data.filas) {
       const errNote = fila.error ? `<div class="small text-danger">${escapeHtml(fila.error)}</div>` : "";
       tbl += `<tr><td>${escapeHtml(fila.etiqueta || "—")}${errNote}</td>` +
-        `<td class="text-end fw-semibold">${Number(fila.total || 0).toLocaleString("es-MX")}</td></tr>`;
+        `<td class="text-end fw-semibold">${Number(fila.total || 0).toLocaleString("es-MX")}</td>`;
+      for (const c of extraCols) {
+        const hit = (fila.resumen_campos || []).find((x) => x.columna === c.columna);
+        tbl += `<td class="text-end">${formatNumero(hit?.valor, c.agregacion)}</td>`;
+      }
+      tbl += "</tr>";
     }
     tbl += "</tbody></table></div>";
+    let desgloseHtml = "";
+    for (const fila of data.filas) {
+      desgloseHtml += renderDesglose(
+        fila.desglose,
+        fila.desglose ? `${fila.etiqueta || "Establecimiento"} — por ${fila.desglose.etiqueta || fila.desglose.columna}` : "",
+      );
+    }
+    const desglosePanel = buildDetailToggleSection(desgloseHtml, "Mostrar desglose");
     let detailHtml = "";
     for (const fila of data.filas) {
       if (fila.rows?.length) {
@@ -1304,7 +1448,7 @@ function renderResults(data) {
         ? `Mostrar detalle de elementos (${detailCount} tablas)`
         : "Mostrar detalle de elementos",
     );
-    host.innerHTML = `<h3 class="h6 fw-bold mb-2">Resultados</h3>${metaHtml}${tbl}${detailPanel}`;
+    host.innerHTML = `<h3 class="h6 fw-bold mb-2">Resultados</h3>${metaHtml}${tbl}${desglosePanel}${detailPanel}`;
     wireDetailToggleButtons(host);
     scrollResultsIntoView();
     return;
@@ -1317,7 +1461,9 @@ function renderResults(data) {
       "<thead><tr><th>Capa</th><th class=\"text-end\">Total de elementos</th></tr></thead><tbody>" +
       `<tr><td>${escapeHtml(data.capa_etiqueta || "—")}</td>` +
       `<td class="text-end fw-semibold">${n.toLocaleString("es-MX")}</td></tr>` +
-      "</tbody></table></div>";
+      "</tbody></table></div>" +
+      renderResumenCampos(data.resumen_campos) +
+      renderDesglose(data.desglose);
     const detailHtml = data.rows?.length
       ? renderDetailTable(
           data.columns,
@@ -1442,6 +1588,8 @@ async function onRunAnalysis() {
           id: r.capa_id || id,
           etiqueta: r.capa_etiqueta || meta?.etiqueta || id,
           total: r.registros_intersectados ?? 0,
+          resumen_campos: r.resumen_campos || [],
+          desglose: r.desglose || null,
           columns: r.columns || [],
           rows: r.rows || [],
           filas_truncadas: Boolean(r.filas_truncadas),
@@ -1519,7 +1667,8 @@ async function onExportExcel() {
 
 async function openSpatialModal() {
   ensureModal();
-  resetSpatialAnalysisUiCatalog();
+  // No resetear catálogo UI aquí: ya se invalida al publicar en Visor Studio.
+  // Reiniciarlo en cada apertura forzaba parseo + esperas en serie.
   _selectedCapaId = "";
   _capaLayerReady = false;
   renderPolyInfo();
@@ -1532,7 +1681,9 @@ async function openSpatialModal() {
   showSpatialModal();
   syncTriggerVisibility();
 
-  await ensureAnalysisUiCatalog();
+  // Catálogo caliente + olfato en background; loadCapasSelect pinta sin esperar PostGIS.
+  void ensureCatalogCapas();
+  prefetchIntersectCapas();
   void loadCapasSelect();
 }
 
@@ -1548,7 +1699,8 @@ function onPolygonEvent() {
     if (isSpatialModalOpen()) void loadCapasSelect();
     return;
   }
-  _prefetchTimer = setTimeout(() => prefetchIntersectCapas(), 350);
+  // Prefetch casi inmediato; debounce corto solo para edits consecutivos del polígono.
+  _prefetchTimer = setTimeout(() => prefetchIntersectCapas(), 80);
   if (isSpatialModalOpen()) void loadCapasSelect();
 }
 
@@ -1575,6 +1727,9 @@ export function attachVisorSpatialAnalysis(options = {}) {
   whenAtlasMapReady(() => {
     requestAnimationFrame(() => tryAttach(0));
   });
+  // Calentar catálogo de capas (rápido) antes de la primera apertura.
+  void ensureCatalogCapas();
+  void ensureAnalysisUiCatalog();
 }
 
 export function teardownVisorSpatialAnalysis() {
@@ -1599,6 +1754,9 @@ export function teardownVisorSpatialAnalysis() {
   _ordenCampos = buildOrdenCampos(invSections);
   _capaUi = getCapaUi("c_inv");
   clearIntersectCache();
+  _catalogCapasCache = null;
+  _catalogCapasPromise = null;
+  _capasSelectSeq += 1;
   clearTimeout(_prefetchTimer);
   _prefetchTimer = null;
   closeSpatialModal();

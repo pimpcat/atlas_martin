@@ -303,7 +303,9 @@ async function installMinimalVectorBasemap(map, tj, anchor) {
  */
 async function installBrightVectorBasemap(map, tj, anchor) {
   const style = await loadBrightStyleJson();
-  await configureBasemapSpriteAndGlyphs(map);
+  // No llamar setSprite/setGlyphs aquí: al arranque ensureBaseLayers precarga el local
+  // y un setSprite deja isStyleLoaded()=false, lo que colgaba el mapa base predeterminado.
+  // Los sprites se aplican al mostrar el mapa local (setLocalBasemapVisible).
 
   if (!map.getSource(OMT_SOURCE_ID)) {
     map.addSource(OMT_SOURCE_ID, {
@@ -383,9 +385,11 @@ export function setLocalBasemapVisible(map, visible) {
     }
   }
   if (typeof map.setGlyphs !== "function") return;
-  if (visible && _basemapGlyphsUrl) {
-    map.setGlyphs(_basemapGlyphsUrl);
-  } else if (!visible) {
+  if (visible) {
+    void configureBasemapSpriteAndGlyphs(map).catch((err) => {
+      console.warn("[local-basemap] sprite/glyphs al mostrar:", err);
+    });
+  } else {
     map.setGlyphs(MAPLIBRE_GLYPHS_URL);
   }
 }

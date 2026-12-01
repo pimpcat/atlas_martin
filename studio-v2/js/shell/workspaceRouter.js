@@ -48,10 +48,25 @@ import {
   VIEW_META as DATA_REFRESH_META,
 } from "../dataRefresh/dataRefreshStudioV2Module.js";
 import {
+  mountVigenciaStudioV2,
+  teardownVigenciaStudioV2,
+  VIEW_META as VIGENCIA_META,
+} from "../vigencia/vigenciaStudioV2Module.js";
+import {
   mountBackupStudioV2,
   teardownBackupStudioV2,
   VIEW_META as BACKUP_META,
 } from "../backup/backupStudioV2Module.js";
+import {
+  mountAmigoInboxStudioV2,
+  teardownAmigoInboxStudioV2,
+  VIEW_META as AMIGO_INBOX_META,
+} from "../amigoInbox/amigoInboxStudioV2Module.js";
+import {
+  mountInegiWatcherStudioV2,
+  teardownInegiWatcherStudioV2,
+  VIEW_META as INEGI_WATCHER_META,
+} from "../inegiWatcher/inegiWatcherStudioV2Module.js";
 import {
   mountNodoStudioV2,
   teardownNodoStudioV2,
@@ -79,6 +94,9 @@ export const VIEWS = {
   cartography: CARTOGRAPHY_META,
   theme: THEME_META,
   "data-refresh": DATA_REFRESH_META,
+  vigencia: VIGENCIA_META,
+  "amigo-inbox": AMIGO_INBOX_META,
+  "inegi-watcher": INEGI_WATCHER_META,
   backup: BACKUP_META,
   nodo: NODO_META,
 };
@@ -181,6 +199,9 @@ async function mountWorkspaceViewInner(viewId, mountToken) {
   teardownCartographyStudioV2();
   teardownThemeStudioV2();
   teardownDataRefreshStudioV2();
+  teardownVigenciaStudioV2();
+  teardownAmigoInboxStudioV2();
+  teardownInegiWatcherStudioV2();
   teardownBackupStudioV2();
   teardownNodoStudioV2();
   staleCheck(mountToken);
@@ -195,6 +216,9 @@ async function mountWorkspaceViewInner(viewId, mountToken) {
     viewId === "cartography" ||
     viewId === "theme" ||
     viewId === "data-refresh" ||
+    viewId === "vigencia" ||
+    viewId === "amigo-inbox" ||
+    viewId === "inegi-watcher" ||
     viewId === "backup" ||
     viewId === "nodo"
   ) {
@@ -220,6 +244,12 @@ async function mountWorkspaceViewInner(viewId, mountToken) {
       await mountThemeStudioV2(studioMount, mountToken);
     } else if (viewId === "data-refresh") {
       await mountDataRefreshStudioV2(studioMount, mountToken);
+    } else if (viewId === "vigencia") {
+      await mountVigenciaStudioV2(studioMount, mountToken);
+    } else if (viewId === "amigo-inbox") {
+      await mountAmigoInboxStudioV2(studioMount, mountToken);
+    } else if (viewId === "inegi-watcher") {
+      await mountInegiWatcherStudioV2(studioMount, mountToken);
     } else if (viewId === "backup") {
       await mountBackupStudioV2(studioMount, mountToken);
     } else {

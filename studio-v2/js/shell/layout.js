@@ -4,6 +4,9 @@
 
 const SIDEBAR_COLLAPSED_KEY = "gs2-sidebar-collapsed";
 
+/** Evita re-enganchar el clic en cada cambio de vista SPA (doble toggle = “no hace nada”). */
+let _sidebarCollapseBound = false;
+
 /**
  * @param {{ sidebar?: HTMLElement|null, toggle?: HTMLElement|null }} [opts]
  */
@@ -12,15 +15,29 @@ export function initSidebarCollapse(opts = {}) {
   const toggle = opts.toggle || document.getElementById("gs2SidebarToggle");
   if (!sidebar || !toggle) return;
 
-  const stored = localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
-  if (stored) sidebar.classList.add("is-collapsed");
+  const syncAria = () => {
+    const collapsed = sidebar.classList.contains("is-collapsed");
+    toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    toggle.setAttribute("aria-label", collapsed ? "Expandir menú" : "Colapsar menú");
+    toggle.title = collapsed ? "Expandir menú" : "Colapsar menú";
+  };
 
-  toggle.addEventListener("click", () => {
+  const stored = localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+  sidebar.classList.toggle("is-collapsed", stored);
+  syncAria();
+
+  if (_sidebarCollapseBound) return;
+  _sidebarCollapseBound = true;
+
+  toggle.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
     sidebar.classList.toggle("is-collapsed");
     localStorage.setItem(
       SIDEBAR_COLLAPSED_KEY,
       sidebar.classList.contains("is-collapsed") ? "1" : "0",
     );
+    syncAria();
   });
 }
 

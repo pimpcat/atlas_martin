@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <script>
+    (function () {
+      var t = localStorage.getItem("atlasgro-theme");
+      if (t !== "oscuro" && t !== "claro") t = localStorage.getItem("atlasgro-theme-default");
+      if (t !== "oscuro" && t !== "claro") t = "claro";
+      document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vigencia de insumos — GroSIG</title>
+  <link rel="stylesheet" href="./css/layout.css" />
+  <link rel="stylesheet" href="./css/bootstrap/bootstrap.min.css" />
+  <link rel="stylesheet" href="./css/main.css" />
+  <link rel="stylesheet" href="./css/vigencia.css?v=20261028p" />
+</head>
+<body class="visor-studio-page indicators-studio-page">
+  <main class="container-fluid px-3 px-lg-4 py-4 visor-studio-shell">
+    <section id="vgLoginView" class="visor-studio-card-wrap">
+      <div class="card shadow-sm visor-studio-card" style="max-width:28rem;margin:2rem auto">
+        <div class="card-body p-4">
+          <h1 class="h5 mb-1">Vigencia de insumos</h1>
+          <p class="small text-muted mb-3">
+            Revisar temporalidad de fuentes (DENUE, Marco geoestadístico, etc.), confirmar revisiones y registrar ediciones.
+          </p>
+          <form id="vgLoginForm" class="d-grid gap-3">
+            <div>
+              <label class="form-label small" for="vgEntidad">Entidad</label>
+              <select id="vgEntidad" class="form-select form-select-sm" required>
+                <option value="">Cargando instancias…</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label small" for="vgUser">Usuario</label>
+              <input id="vgUser" class="form-control form-control-sm" autocomplete="username" required />
+            </div>
+            <div>
+              <label class="form-label small" for="vgPass">Contraseña</label>
+              <input id="vgPass" type="password" class="form-control form-control-sm" autocomplete="current-password" required />
+            </div>
+            <div id="vgLoginError" class="small text-danger d-none" role="alert"></div>
+            <button type="submit" class="btn btn-primary btn-sm">Entrar</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section id="vgDashboard" class="d-none">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+          <h1 class="h5 mb-0">Vigencia de insumos</h1>
+          <p class="small text-muted mb-0" id="vgWelcome"></p>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="vgRefreshBtn">Actualizar</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="vgLogoutBtn">Cerrar sesión</button>
+        </div>
+      </div>
+      <div id="vgStudioNav" class="mb-3"></div>
+      <div id="vgStatusMsg" class="small mb-2"></div>
+
+      <div class="vg-tabs" role="tablist" aria-label="Secciones de vigencia">
+        <button type="button" class="btn btn-sm btn-primary active" role="tab" id="vgTabBtnReview" data-vg-tab="review" aria-selected="true">
+          Revisión y ediciones
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" role="tab" id="vgTabBtnAdmin" data-vg-tab="admin" aria-selected="false">
+          Administrar fuentes y vínculos
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" role="tab" id="vgTabBtnBanner" data-vg-tab="banner" aria-selected="false">
+          Aviso del portal
+        </button>
+      </div>
+
+      <div id="vgTabReview" class="vg-tab-panel" role="tabpanel" data-vg-panel="review">
+        <div class="card shadow-sm visor-studio-card mb-3">
+          <div class="card-header fw-semibold">Fuentes</div>
+          <div class="card-body p-0">
+            <div class="vg-sources-wrap">
+              <div class="vg-sources-head" aria-hidden="true">
+                <div>Fuente</div>
+                <div>Estado</div>
+                <div>Productos vinculados</div>
+                <div>Edición activa</div>
+                <div>Periodo</div>
+                <div>Publicación</div>
+                <div>Próxima revisión</div>
+                <div></div>
+              </div>
+              <div class="table-responsive vg-sources-scroll">
+                <table class="table table-sm table-hover mb-0 small align-middle">
+                  <colgroup>
+                    <col class="vg-col-fuente" />
+                    <col class="vg-col-estado" />
+                    <col class="vg-col-prod" />
+                    <col class="vg-col-ed" />
+                    <col class="vg-col-per" />
+                    <col class="vg-col-pub" />
+                    <col class="vg-col-next" />
+                    <col class="vg-col-act" />
+                  </colgroup>
+                  <tbody id="vgSourcesBody">
+                    <tr><td colspan="8" class="text-muted px-3">Cargando…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3" id="vgActionForms">
+          <div class="col-lg-6">
+            <div class="card shadow-sm visor-studio-card h-100" id="vgReviewCard">
+              <div class="card-header fw-semibold">Confirmar revisión (sin nueva edición)</div>
+              <div class="card-body d-grid gap-2">
+                <p class="small text-muted mb-0">
+                  Use esto cuando ya revisó la fuente oficial y <strong>no</strong> hay una edición más reciente.
+                  Queda registrado usuario, fecha y próxima revisión.
+                </p>
+                <label class="form-label small mb-0" for="vgReviewSource">Fuente</label>
+                <select id="vgReviewSource" class="form-select form-select-sm"></select>
+                <label class="form-label small mb-0" for="vgReviewComment">Comentario / evidencia</label>
+                <textarea id="vgReviewComment" class="form-control form-control-sm" rows="2"></textarea>
+                <label class="form-label small mb-0" for="vgReviewUrl">URL (opcional)</label>
+                <input id="vgReviewUrl" class="form-control form-control-sm" />
+                <button type="button" class="btn btn-primary btn-sm" id="vgReviewBtn">
+                  Confirmé: no hay edición más reciente
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <div class="card shadow-sm visor-studio-card h-100" id="vgEditionCard">
+              <div class="card-header fw-semibold">Registrar edición</div>
+              <div class="card-body d-grid gap-2">
+                <label class="form-label small mb-0" for="vgEdSource">Fuente</label>
+                <select id="vgEdSource" class="form-select form-select-sm"></select>
+                <label class="form-label small mb-0" for="vgEdLabel">Edición / corte *</label>
+                <input id="vgEdLabel" class="form-control form-control-sm" placeholder="Mayo 2026" />
+                <label class="form-label small mb-0" for="vgEdPeriod">Periodo de referencia</label>
+                <input id="vgEdPeriod" class="form-control form-control-sm" />
+                <label class="form-label small mb-0" for="vgEdPub">Fecha de publicación</label>
+                <input id="vgEdPub" type="date" class="form-control form-control-sm" />
+                <label class="form-label small mb-0" for="vgEdUrl">URL</label>
+                <input id="vgEdUrl" class="form-control form-control-sm" />
+                <label class="form-label small mb-0" for="vgEdNotes">Notas</label>
+                <input id="vgEdNotes" class="form-control form-control-sm" />
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="vgEdPending" />
+                  <label class="form-check-label small" for="vgEdPending">
+                    Edición posterior pendiente de incorporar (no activar aún)
+                  </label>
+                </div>
+                <button type="button" class="btn btn-success btn-sm" id="vgEdBtn">Registrar edición</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm visor-studio-card mt-3">
+          <div class="card-header fw-semibold">Historial de revisiones</div>
+          <div class="card-body p-0">
+            <div class="table-responsive vg-history-scroll">
+              <table class="table table-sm mb-0 small">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Fuente</th>
+                    <th>Acción</th>
+                    <th>Comentario</th>
+                  </tr>
+                </thead>
+                <tbody id="vgHistoryBody">
+                  <tr><td colspan="4" class="text-muted px-3">—</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="vgTabBanner" class="vg-tab-panel" role="tabpanel" data-vg-panel="banner" hidden>
+        <div class="card shadow-sm visor-studio-card vg-admin-card">
+          <div class="card-header fw-semibold">Aviso del portal (esta instancia)</div>
+          <div class="card-body">
+            <p class="small text-muted mb-3">
+              Estos textos se muestran en el banner amarillo del Atlas cuando hay insumos
+              por revisar. Se guardan en la base de <strong>esta entidad</strong>
+              (no son globales al país): Morelos puede tener un contacto distinto al de Guerrero.
+            </p>
+            <div class="d-grid gap-2" style="max-width:42rem">
+              <div>
+                <label class="form-label small" for="vgBannerTitle">Título</label>
+                <input id="vgBannerTitle" class="form-control form-control-sm" maxlength="200" />
+              </div>
+              <div>
+                <label class="form-label small" for="vgBannerText">Texto breve (junto al título)</label>
+                <textarea id="vgBannerText" class="form-control form-control-sm" rows="3" maxlength="800"></textarea>
+              </div>
+              <div>
+                <label class="form-label small" for="vgBannerHint">Texto de ayuda en «Ver detalle»</label>
+                <textarea id="vgBannerHint" class="form-control form-control-sm" rows="4" maxlength="2000"></textarea>
+                <div class="form-text small">
+                  Sugerencia: indique cómo contactar al administrador del sitio para solicitar
+                  la actualización de los insumos. Texto plano (sin HTML).
+                </div>
+              </div>
+              <div class="small text-muted" id="vgBannerMeta"></div>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-primary btn-sm" id="vgBannerSaveBtn">
+                  Guardar textos del aviso
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="vgBannerReloadBtn">
+                  Recargar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="vgTabAdmin" class="vg-tab-panel" role="tabpanel" data-vg-panel="admin" hidden>
+        <div class="card shadow-sm visor-studio-card vg-admin-card">
+          <div class="card-header fw-semibold">Administrar fuentes y vínculos</div>
+          <div class="card-body">
+            <p class="small text-muted mb-3">
+              Una <strong>fuente</strong> es el origen oficial (DENUE, Censos, CLUES…).
+              Los <strong>productos vinculados</strong> son capas, tablas o indicadores del Atlas
+              que usan ese origen.
+            </p>
+            <div class="vg-create-banner alert alert-primary d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3" role="status">
+              <div class="small mb-0">
+                <strong>¿Necesita una fuente nueva?</strong>
+                Pulse <em>Crear fuente</em> para limpiar el formulario de la izquierda,
+                complete los datos y guarde. El listado «Elija fuente» de la derecha
+                solo sirve para vincular productos a fuentes <strong>ya existentes</strong>.
+              </div>
+              <button type="button" class="btn btn-primary btn-sm flex-shrink-0" id="vgAdmNewSourceBtn">
+                + Crear fuente
+              </button>
+            </div>
+            <div class="row g-3">
+              <div class="col-lg-5">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <h2 class="h6 mb-0" id="vgAdmFormTitle">Crear fuente</h2>
+                  <span class="badge text-bg-primary" id="vgAdmFormModeBadge">Nueva</span>
+                </div>
+                <p class="small text-muted mb-2" id="vgAdmFormHint">
+                  Escriba clave y nombre; luego <strong>Guardar fuente</strong>.
+                </p>
+                <div class="d-grid gap-2">
+                  <div>
+                    <label class="form-label small" for="vgAdmKey">Clave técnica *</label>
+                    <input id="vgAdmKey" class="form-control form-control-sm" placeholder="denue, censos_conteos…" autocomplete="off" />
+                  </div>
+                  <div>
+                    <label class="form-label small" for="vgAdmName">Nombre visible *</label>
+                    <input id="vgAdmName" class="form-control form-control-sm" />
+                  </div>
+                  <div>
+                    <label class="form-label small" for="vgAdmPublisher">Publicador</label>
+                    <input id="vgAdmPublisher" class="form-control form-control-sm" placeholder="INEGI" />
+                  </div>
+                  <div>
+                    <label class="form-label small" for="vgAdmUrl">URL</label>
+                    <input id="vgAdmUrl" class="form-control form-control-sm" />
+                  </div>
+                  <div>
+                    <label class="form-label small" for="vgAdmPolicy">Política de vigencia</label>
+                    <select id="vgAdmPolicy" class="form-select form-select-sm">
+                      <option value="calendar">Con calendario (alerta automática)</option>
+                      <option value="irregular">Irregular (sin fecha fija; revisión manual)</option>
+                      <option value="exempt">Sin temporalidad / estática (sin alertas)</option>
+                    </select>
+                    <div class="form-text small">
+                      Use <em>sin temporalidad</em> para insumos de largo plazo (curvas de nivel, uso de suelo, clima…).
+                    </div>
+                  </div>
+                  <div id="vgAdmFreqWrap">
+                    <label class="form-label small" for="vgAdmFreq">Frecuencia de actualización</label>
+                    <select id="vgAdmFreq" class="form-select form-select-sm">
+                      <option value="ANNUAL">Anual</option>
+                      <option value="BIENNIAL">Bienal (cada 2 años)</option>
+                      <option value="QUINQUENNIAL">Quinquenal (cada 5 años)</option>
+                      <option value="DECENNIAL">Decenal (cada 10 años)</option>
+                      <option value="QUARTERLY">Trimestral</option>
+                      <option value="MONTHLY">Mensual</option>
+                    </select>
+                  </div>
+                  <div id="vgAdmCalendarWrap" class="row g-2">
+                    <div class="col-6">
+                      <label class="form-label small" for="vgAdmMonth">Mes esperado</label>
+                      <input id="vgAdmMonth" type="number" min="1" max="12" class="form-control form-control-sm" value="5" />
+                    </div>
+                    <div class="col-6">
+                      <label class="form-label small" for="vgAdmDay">Día</label>
+                      <input id="vgAdmDay" type="number" min="1" max="31" class="form-control form-control-sm" value="1" />
+                    </div>
+                    <div class="col-12">
+                      <div class="form-text small" id="vgAdmCalendarHint">
+                        Para anual/bienal: mes y día en que suele publicarse (p. ej. DENUE → mayo 1).
+                      </div>
+                    </div>
+                  </div>
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="vgAdmReqTemp" checked />
+                    <label class="form-check-label small" for="vgAdmReqTemp">Exige temporalidad en Refresh / avisos</label>
+                  </div>
+                  <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-primary btn-sm" id="vgAdmSaveSourceBtn">
+                      Guardar fuente
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="vgAdmClearFormBtn">
+                      Limpiar formulario
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div class="col-lg-7">
+                <h2 class="h6">Vínculos de productos</h2>
+                <p class="small text-muted mb-2">
+                  Elija una fuente <strong>existente</strong> para ver o cambiar sus productos.
+                  Para dar de alta una fuente use <strong>+ Crear fuente</strong> a la izquierda.
+                </p>
+                <div class="d-grid gap-2">
+                  <div>
+                    <label class="form-label small" for="vgAdmLinkSource">Fuente existente</label>
+                    <select id="vgAdmLinkSource" class="form-select form-select-sm"></select>
+                  </div>
+                  <div id="vgAdmConsumersList" class="border rounded p-2 small atlas-scroll" style="max-height:12rem;overflow:auto">
+                    <span class="text-muted">Elija una fuente existente para ver vínculos.</span>
+                  </div>
+                  <div class="vg-link-row">
+                    <div>
+                      <label class="form-label small" for="vgAdmConsType">Tipo</label>
+                      <select id="vgAdmConsType" class="form-select form-select-sm">
+                        <option value="indicator">Indicador</option>
+                        <option value="layer">Capa</option>
+                        <option value="table">Tabla</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="form-label small" for="vgAdmConsId">Producto</label>
+                      <select id="vgAdmConsId" class="form-select form-select-sm">
+                        <option value="">— Elija un producto —</option>
+                      </select>
+                    </div>
+                    <div class="vg-link-row__btn">
+                      <button type="button" class="btn btn-primary btn-sm" id="vgAdmLinkBtn">Vincular</button>
+                    </div>
+                    <div class="form-text small vg-link-row__hint" id="vgAdmConsHint">
+                      Se listan indicadores, capas o tablas publicados.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./js/vigenciaStudioApp.js?v=20261028o"></script>
+</body>
+</html>

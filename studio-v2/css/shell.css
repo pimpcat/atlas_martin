@@ -21,13 +21,22 @@
 
 .grosig-shell-v2__sidebar.is-collapsed {
   width: 56px;
+  padding-left: 0.45rem;
+  padding-right: 0.45rem;
+  overflow: hidden;
 }
 
 .grosig-shell-v2__sidebar.is-collapsed .grosig-shell-v2__brand-logo,
 .grosig-shell-v2__sidebar.is-collapsed .grosig-shell-v2__nav-label,
-.grosig-shell-v2__sidebar.is-collapsed .grosig-shell-v2__nav-link span,
+.grosig-shell-v2__sidebar.is-collapsed .grosig-shell-v2__nav-link span:not(.grosig-shell-v2__nav-dot),
 .grosig-shell-v2__sidebar.is-collapsed .grosig-shell-v2__sidebar-foot {
   display: none;
+}
+
+.grosig-shell-v2__sidebar.is-collapsed .grosig-shell-v2__nav-link {
+  justify-content: center;
+  padding-left: 0.35rem;
+  padding-right: 0.35rem;
 }
 
 .grosig-shell-v2__sidebar-head {

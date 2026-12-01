@@ -40,7 +40,7 @@ function buildExportOptions(mod) {
     Local: "es",
     Filename: "atlas_visor",
     attributionOptions: {
-      visibility: false,
+      visibility: "none",
     },
   };
 }

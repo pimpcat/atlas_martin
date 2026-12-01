@@ -54,6 +54,7 @@ function revealDashboardNormal() {
 
 function hideEl(el) {
   if (!el) return;
+  if (el.contains(document.activeElement)) document.activeElement.blur();
   el.classList.add("d-none");
   el.setAttribute("aria-hidden", "true");
 }

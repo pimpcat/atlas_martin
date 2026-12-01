@@ -1,0 +1,11 @@
+# Local / backups (repo atlas_martin)
+*.bak
+*.bak.*
+.DS_Store
+Thumbs.db
+*.log
+.pytest_cache/
+__pycache__/
+*.pyc
+.env
+.env.*

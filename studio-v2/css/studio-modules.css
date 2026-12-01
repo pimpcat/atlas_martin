@@ -10,6 +10,97 @@
   flex-direction: column;
 }
 
+/* Bandeja AMIGO / Vigilancia INEGI: el workspace no scrollea; scrollea el módulo */
+#gs2Dashboard:not(.d-none) .gs2-studio-amigo-inbox,
+#gs2Dashboard:not(.d-none) .gs2-studio-inegi-watcher {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Vigilancia INEGI — contraste del botón «Aceptar último como conocido» */
+.gs2-studio-inegi-watcher .gs2-iw-btn-accept {
+  color: #1a1408 !important;
+  background-color: #f5c518 !important;
+  border: 1px solid #c9a006 !important;
+  font-weight: 600;
+}
+.gs2-studio-inegi-watcher .gs2-iw-btn-accept:hover,
+.gs2-studio-inegi-watcher .gs2-iw-btn-accept:focus {
+  color: #0f0c05 !important;
+  background-color: #ffd84d !important;
+  border-color: #a88600 !important;
+}
+.gs2-studio-inegi-watcher .gs2-iw-btn-accept:disabled {
+  color: #5c5340 !important;
+  background-color: #e6d48a !important;
+  border-color: #c9b56a !important;
+  opacity: 0.75;
+}
+
+/* Éxito de staging/paquete: no heredar rojo de <code>/enlaces del tema */
+.gs2-studio-inegi-watcher #inegiWatcherDownloadBody .alert-success {
+  color: #0f5132;
+  background-color: #d1e7dd;
+  border-color: #badbcc;
+}
+.gs2-studio-inegi-watcher #inegiWatcherDownloadBody .alert-success .badge {
+  vertical-align: middle;
+}
+html[data-theme="oscuro"] .gs2-studio-inegi-watcher #inegiWatcherDownloadBody .alert-success,
+html:not([data-theme="claro"]) .gs2-studio-inegi-watcher #inegiWatcherDownloadBody .alert-success {
+  color: #d1e7dd;
+  background-color: rgba(25, 135, 84, 0.22);
+  border-color: rgba(25, 135, 84, 0.45);
+}
+
+.gs2-iw-deliver-dialog {
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 0.5rem;
+  padding: 0;
+  max-width: min(52rem, 96vw);
+}
+.gs2-iw-deliver-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+/* Pestañas multi-fuente */
+.gs2-studio-inegi-watcher #inegiWatcherSourceTabs .nav-link {
+  cursor: pointer;
+}
+
+/* Perfil: colapsado por defecto (<details>) */
+.gs2-studio-inegi-watcher .gs2-iw-profile-details > .gs2-iw-profile-summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+.gs2-studio-inegi-watcher .gs2-iw-profile-details > .gs2-iw-profile-summary::-webkit-details-marker {
+  display: none;
+}
+.gs2-studio-inegi-watcher .gs2-iw-profile-details > .gs2-iw-profile-summary::before {
+  content: "▸";
+  display: inline-block;
+  width: 1rem;
+  color: inherit;
+  opacity: 0.7;
+}
+.gs2-studio-inegi-watcher .gs2-iw-profile-details[open] > .gs2-iw-profile-summary::before {
+  content: "▾";
+}
+.gs2-studio-inegi-watcher .gs2-iw-profile-details:not([open]) > .gs2-iw-profile-summary .text-muted {
+  display: inline;
+}
+.gs2-studio-inegi-watcher .gs2-iw-profile-details[open] > .gs2-iw-profile-summary .text-muted {
+  display: none;
+}
+
 #gs2OverviewRoot {
   display: contents;
 }
@@ -30,6 +121,8 @@
 .gs2-studio-explorer > .row > .col-lg-5,
 .gs2-studio-cartography,
 .gs2-studio-theme #themeStudioEditor,
+.gs2-studio-amigo-inbox,
+.gs2-studio-inegi-watcher,
 .grosig-shell-v2__sidebar nav {
   scrollbar-gutter: stable;
   scrollbar-width: thin;
@@ -81,6 +174,12 @@
 .gs2-studio-theme #themeStudioEditor:hover,
 .gs2-studio-theme #themeStudioEditor:focus-within,
 .gs2-studio-theme #themeStudioEditor:active,
+.gs2-studio-amigo-inbox:hover,
+.gs2-studio-amigo-inbox:focus-within,
+.gs2-studio-amigo-inbox:active,
+.gs2-studio-inegi-watcher:hover,
+.gs2-studio-inegi-watcher:focus-within,
+.gs2-studio-inegi-watcher:active,
 .grosig-shell-v2__sidebar nav:hover,
 .grosig-shell-v2__sidebar nav:focus-within,
 .grosig-shell-v2__sidebar nav:active {
@@ -806,14 +905,14 @@ html[data-theme="oscuro"] .grosig-shell-v2__sidebar nav:active::-webkit-scrollba
 
 .gs2-studio-indicators #indStudioList {
   display: block;
-  max-height: 42vh;
+  max-height: 62vh;
   overflow-y: auto;
   overflow-x: hidden;
 }
 
 .gs2-studio-indicators #indStudioAudit {
   display: block;
-  max-height: 28vh;
+  max-height: 66vh;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0.5rem;
@@ -1168,6 +1267,16 @@ html[data-theme="oscuro"] .grosig-shell-v2__sidebar nav:active::-webkit-scrollba
 }
 
 /* —— Data Refresh (Actualización de datos) —— */
+/* Vigencia: scroll del módulo (revisión / administrar no quedan cortados) */
+.gs2-studio-vigencia {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .gs2-studio-data-refresh {
   flex: 1;
   min-height: 0;
@@ -1271,9 +1380,24 @@ html[data-theme="oscuro"] .grosig-shell-v2__sidebar nav:active::-webkit-scrollba
 }
 
 .gs2-studio-data-refresh .dr-refresh-tail > .card:has(#drVersionsList) > .card-body,
-.gs2-studio-data-refresh #drVersionsList {
+.gs2-studio-data-refresh .dr-refresh-tail #drVersionsList {
   flex: 1 1 0;
   min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* Historial / Rollback: no heredar el min-height:0 del sidebar (colapsaba el panel). */
+.gs2-studio-data-refresh #drHistoryModePanel .card:has(#drVersionsList) {
+  min-height: 16rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.gs2-studio-data-refresh #drHistoryModePanel #drVersionsList {
+  flex: 1 1 auto;
+  min-height: 12rem;
+  max-height: 55vh;
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -1506,4 +1630,229 @@ html:not([data-theme="claro"]) .gs2-studio-backup > .row > .col-lg-7 > .card > .
 
 body.modal-open .modal-backdrop.show {
   z-index: 1060;
+}
+
+/* Visor Studio → Mapas base: minimapa de prueba */
+/* Explorador: tabla de la vista inicial con los tokens del Studio. */
+.gs2-studio-explorer .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--gs2-text);
+  --bs-table-border-color: var(--gs2-border);
+  color: var(--gs2-text);
+}
+
+.gs2-studio-explorer .table > :not(caption) > * > * {
+  background-color: transparent;
+  color: inherit;
+  border-bottom-color: var(--gs2-border);
+}
+
+/* Mapas base: controles Bootstrap con los tokens del Studio (tema oscuro y claro). */
+.gsb-root {
+  color: var(--gs2-text);
+}
+
+.gsb-root .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--gs2-text);
+  --bs-table-border-color: var(--gs2-border);
+  --bs-table-striped-bg: rgba(var(--gs2-accent-rgb), 0.04);
+  --bs-table-hover-bg: rgba(var(--gs2-accent-rgb), 0.06);
+  color: var(--gs2-text);
+  border-color: var(--gs2-border);
+}
+
+.gsb-root .table > :not(caption) > * > * {
+  background-color: transparent;
+  color: inherit;
+  border-bottom-color: var(--gs2-border);
+}
+
+.gsb-root .table thead th {
+  color: var(--gs2-text-muted);
+  font-weight: 600;
+  background: rgba(var(--gs2-accent-rgb), 0.06);
+}
+
+.gsb-root .table tbody tr:hover > * {
+  background: rgba(var(--gs2-accent-rgb), 0.05);
+}
+
+.gsb-root .form-control,
+.gsb-root .form-select {
+  background-color: var(--gs2-bg-elevated);
+  color: var(--gs2-text);
+  border-color: var(--gs2-border);
+}
+
+.gsb-root .form-control:focus,
+.gsb-root .form-select:focus {
+  background-color: var(--gs2-bg-elevated);
+  color: var(--gs2-text);
+  border-color: var(--gs2-accent);
+  box-shadow: 0 0 0 0.2rem rgba(var(--gs2-accent-rgb), 0.25);
+}
+
+.gsb-root .form-control::placeholder {
+  color: var(--gs2-text-muted);
+  opacity: 0.7;
+}
+
+.gsb-root .form-control[readonly] {
+  background-color: rgba(var(--gs2-accent-rgb), 0.05);
+  color: var(--gs2-text-muted);
+}
+
+.gsb-root .form-select option {
+  background-color: var(--gs2-bg-card);
+  color: var(--gs2-text);
+}
+
+.gsb-root .form-label,
+.gsb-root .form-check-label {
+  color: var(--gs2-text);
+}
+
+.gsb-root .form-text,
+.gsb-root .text-muted {
+  color: var(--gs2-text-muted) !important;
+}
+
+.gsb-root .form-check-input {
+  background-color: var(--gs2-bg-elevated);
+  border-color: rgba(148, 163, 184, 0.45);
+}
+
+.gsb-root .form-check-input:checked {
+  background-color: var(--gs2-accent);
+  border-color: var(--gs2-accent);
+}
+
+.gsb-root .form-check-input:disabled {
+  opacity: 0.35;
+}
+
+.gsb-root .btn-outline-secondary {
+  color: var(--gs2-text);
+  border-color: var(--gs2-border);
+  background: transparent;
+}
+
+.gsb-root .btn-outline-secondary:hover {
+  color: var(--gs2-text);
+  background: rgba(var(--gs2-accent-rgb), 0.12);
+  border-color: rgba(var(--gs2-accent-rgb), 0.4);
+}
+
+.gsb-root .btn-primary {
+  background-color: var(--gs2-accent);
+  border-color: var(--gs2-accent);
+}
+
+.gsb-root details > summary {
+  color: var(--gs2-text);
+  cursor: pointer;
+}
+
+.gsb-root .border {
+  border-color: var(--gs2-border) !important;
+  background: rgba(var(--gs2-accent-rgb), 0.03);
+}
+
+.gsb-root code {
+  color: var(--gs2-accent);
+  background: rgba(var(--gs2-accent-rgb), 0.1);
+  padding: 0 0.25rem;
+  border-radius: 4px;
+}
+
+.gsb-root .text-success {
+  color: var(--gs2-success) !important;
+}
+
+.gsb-root .text-danger {
+  color: var(--gs2-danger) !important;
+}
+
+.gsb-root .text-warning {
+  color: var(--gs2-warning) !important;
+}
+
+.gsb-root .badge.text-bg-secondary {
+  background-color: rgba(148, 163, 184, 0.25) !important;
+  color: var(--gs2-text) !important;
+}
+
+.gsb-root .badge.text-bg-dark {
+  background-color: rgba(var(--gs2-accent-rgb), 0.25) !important;
+  color: var(--gs2-text) !important;
+}
+
+.gsb-seg-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.gsb-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: rgba(var(--gs2-accent-rgb, 109, 92, 231), 0.08);
+  border: 1px solid rgba(var(--gs2-accent-rgb, 109, 92, 231), 0.18);
+}
+
+.gsb-seg__btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding: 0.3rem 0.9rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gsb-seg__btn:hover {
+  background: rgba(var(--gs2-accent-rgb, 109, 92, 231), 0.12);
+}
+
+.gsb-seg__btn:focus-visible {
+  outline: 2px solid var(--gs2-accent, #6d5ce7);
+  outline-offset: 2px;
+}
+
+.gsb-seg__btn.is-active {
+  background: var(--gs2-accent, #6d5ce7);
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(var(--gs2-accent-rgb, 109, 92, 231), 0.35);
+}
+
+.gsb-seg__title {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.gsb-seg__sub {
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+
+.gsb-seg__btn.is-active .gsb-seg__sub {
+  opacity: 0.9;
+}
+
+.gsb-preview-map {
+  position: relative;
+  height: 340px;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  border: 1px solid var(--gs2-border, rgba(0, 0, 0, 0.15));
 }

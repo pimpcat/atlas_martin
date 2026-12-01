@@ -73,6 +73,7 @@
         <button type="button" class="btn btn-primary" id="drModeSpatial" data-mode="spatial">Capas espaciales</button>
         <button type="button" class="btn btn-outline-secondary" id="drModeIndicators" data-mode="indicators">Indicadores (tabular)</button>
         <button type="button" class="btn btn-outline-secondary" id="drModeContexto" data-mode="contexto">Contexto geo</button>
+        <button type="button" class="btn btn-outline-secondary" id="drModeHistory" data-mode="history">Historial / Rollback</button>
       </div>
       <div id="drInstanceEmptyHint" class="alert alert-light border small py-1 px-3 mb-0 d-none" role="status"></div>
       <div id="drKitGroCard" class="card shadow-sm visor-studio-card mb-0 d-none kit-gro-card">
@@ -108,6 +109,10 @@
                   <label class="form-label small" for="drTarget">Tabla destino (producción)</label>
                   <select id="drTarget" class="form-select form-select-sm"></select>
                   <div class="form-text">MVP: capas espaciales. Núcleo marco/ruteo bloqueado.</div>
+                  <button type="button" class="btn btn-outline-secondary btn-sm mt-2" id="drDictBtn" disabled
+                    title="Excel con campos, tipos, ejemplo y uso en el visor, para comparar contra su SHP">
+                    Descargar diccionario de datos
+                  </button>
                 </div>
                 <div>
                   <label class="form-label small" for="drFile">Archivo SHP o ZIP</label>
@@ -151,6 +156,7 @@
                   <input id="drIndFile" type="file" class="form-control form-control-sm" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" />
                   <p class="form-text mb-0">Use el molde Excel (claves <code>001</code>…), complete valores y súbalo. También acepta CSV (<code>,</code> o <code>;</code>).</p>
                 </div>
+                <div id="drTemporalityHintEarly" class="alert alert-warning py-2 px-3 small mb-0 d-none" role="status"></div>
                 <details class="dr-ind-dev">
                   <summary class="small">Prueba (dev) — dataset sintético con seed</summary>
                   <div class="dr-ind-dev__body">
@@ -182,8 +188,11 @@
               <div id="drUploadMsg" class="small"></div>
             </div>
           </div>
-          <div id="drDerivedCard" class="card shadow-sm visor-studio-card mb-2">
-            <div class="card-header fw-semibold">Tablas derivadas / Panel Inicio (KPIs)</div>
+          <details id="drDerivedCard" class="card shadow-sm visor-studio-card mb-2">
+            <summary class="card-header fw-semibold" style="cursor:pointer;list-style:none">
+              Tablas derivadas / Panel Inicio (KPIs)
+              <span class="text-muted fw-normal small ms-2">clic para expandir</span>
+            </summary>
             <div class="card-body d-grid gap-2">
               <p class="small text-muted mb-0">
                 Lo que <strong>no</strong> cubren los moldes de indicadores:
@@ -207,51 +216,14 @@
               <p class="small mb-1 fw-semibold">2) municipio_conteos (localidades + DENUE)</p>
               <p class="small text-muted mb-0">
                 Tras actualizar <code>c_loc_punto</code> o <code>c_denue</code> en esta instancia,
-                recalcule los conteos del explorador.
+                recalcule los conteos del explorador (o déjelo al tubo AGEEML).
               </p>
               <button type="button" class="btn btn-outline-primary btn-sm" id="drDerivedConteosBtn">
                 Recalcular municipio_conteos
               </button>
               <div id="drDerivedMsg" class="small"></div>
             </div>
-          </div>
-          </div>
-          <div class="dr-refresh-tail">
-          <div class="card shadow-sm visor-studio-card">
-            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-              <span>Historial</span>
-              <button type="button" class="btn btn-outline-secondary btn-sm py-0" id="drHistoryRefresh">Actualizar</button>
-            </div>
-            <div class="card-body p-0">
-              <div class="table-responsive" style="max-height:14vh;overflow:auto">
-                <table class="table table-sm table-hover mb-0 small dr-history-table" id="drHistoryTable">
-                  <thead class="sticky-top">
-                    <tr>
-                      <th>Fecha</th>
-                      <th>Usuario</th>
-                      <th>Tabla</th>
-                      <th>Tipo</th>
-                      <th>Resumen</th>
-                      <th>Duración</th>
-                      <th>Estado</th>
-                    </tr>
-                  </thead>
-                  <tbody id="drJobsList">
-                    <tr><td colspan="7" class="text-muted px-2">—</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-          <div class="card shadow-sm visor-studio-card mt-2">
-            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-              <span>Versiones (rollback)</span>
-              <button type="button" class="btn btn-outline-secondary btn-sm py-0" id="drVersionsRefresh">Actualizar</button>
-            </div>
-            <div class="card-body p-2" id="drVersionsList" style="max-height:18vh;overflow:auto">
-              <p class="small text-muted mb-0">Últimas 3 copias de esta instancia tras un apply exitoso.</p>
-            </div>
-          </div>
+          </details>
           </div>
         </div>
         <div class="col-lg-7">
@@ -269,6 +241,34 @@
                   <summary class="small text-muted" style="cursor:pointer">Detalle técnico (JSON)</summary>
                   <pre id="drJobReport" class="small border rounded p-2 mt-2 mb-0" style="max-height:28vh;overflow:auto;white-space:pre-wrap"></pre>
                 </details>
+                <div id="drTemporalityBox" class="border rounded p-2 mb-3 d-none" data-required="0">
+                  <p class="small fw-semibold mb-1">Temporalidad del insumo <span class="text-danger">*</span></p>
+                  <p class="small text-muted mb-2" id="drTemporalityHint">
+                    Esta carga alimenta una fuente con vigencia registrada. Indica edición y periodo antes de aplicar.
+                  </p>
+                  <div class="row g-2">
+                    <div class="col-md-6">
+                      <label class="form-label small mb-0" for="drEditionLabel">Edición / corte</label>
+                      <input id="drEditionLabel" class="form-control form-control-sm" placeholder="p. ej. Mayo 2026" />
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label small mb-0" for="drPeriodLabel">Periodo de referencia</label>
+                      <input id="drPeriodLabel" class="form-control form-control-sm" placeholder="p. ej. 2025 o Mayo 2026" />
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label small mb-0" for="drPubDate">Fecha de publicación (AAAA-MM-DD)</label>
+                      <input id="drPubDate" type="date" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label small mb-0" for="drSourceUrl">URL / referencia</label>
+                      <input id="drSourceUrl" class="form-control form-control-sm" placeholder="https://…" />
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small mb-0" for="drTemporalNotes">Notas</label>
+                      <input id="drTemporalNotes" class="form-control form-control-sm" />
+                    </div>
+                  </div>
+                </div>
                 <div class="d-flex flex-wrap gap-2">
                   <button type="button" class="btn btn-success btn-sm" id="drApplyBtn">Aplicar a producción</button>
                   <button type="button" class="btn btn-outline-danger btn-sm" id="drCancelBtn">Cancelar job</button>
@@ -282,6 +282,56 @@
             <div class="card-body small">
               <p class="mb-2">Carga directa a producción (sin job de diff). Descargue el molde Excel, rellene textos por municipio y pulse <strong>Cargar contexto</strong>.</p>
               <p class="text-muted mb-0" id="drContextoResult">Aún no hay cargas en esta sesión.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="drHistoryModePanel" class="d-none mt-2">
+        <p class="small text-muted mb-2">
+          Jobs aplicados y copias retenidas para rollback (máx. 3 por tabla). Al actualizar
+          Versiones se depuran backups viejos en <code>geo</code> y en el catálogo.
+        </p>
+        <div class="row g-2">
+          <div class="col-lg-7">
+            <div class="card shadow-sm visor-studio-card">
+              <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                <span>Historial</span>
+                <button type="button" class="btn btn-outline-secondary btn-sm py-0" id="drHistoryRefresh">Actualizar</button>
+              </div>
+              <div class="card-body p-0">
+                <div class="table-responsive" style="max-height:55vh;overflow:auto">
+                  <table class="table table-sm table-hover mb-0 small dr-history-table" id="drHistoryTable">
+                    <thead class="sticky-top">
+                      <tr>
+                        <th>Fecha</th>
+                        <th>Usuario</th>
+                        <th>Tabla</th>
+                        <th>Tipo</th>
+                        <th>Resumen</th>
+                        <th>Duración</th>
+                        <th>Estado</th>
+                      </tr>
+                    </thead>
+                    <tbody id="drJobsList">
+                      <tr><td colspan="7" class="text-muted px-2">—</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-5">
+            <div class="card shadow-sm visor-studio-card">
+              <div class="card-header fw-semibold d-flex justify-content-between align-items-center gap-1">
+                <span>Versiones (rollback)</span>
+                <span class="d-flex gap-1">
+                  <button type="button" class="btn btn-outline-warning btn-sm py-0" id="drVersionsPrune" title="Máx. 3 por tabla; elimina huérfanos en geo">Depurar</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm py-0" id="drVersionsRefresh">Actualizar</button>
+                </span>
+              </div>
+              <div class="card-body p-2" id="drVersionsList" style="max-height:55vh;overflow:auto">
+                <p class="small text-muted mb-0">Últimas 3 copias de esta instancia tras un apply exitoso.</p>
+              </div>
             </div>
           </div>
         </div>

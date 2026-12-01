@@ -173,6 +173,8 @@ Luego abre en el navegador:
 | `socio_edad_mediana` | `ranking_dual_bars` (1 métrica) | `/api/indicators/socio_edad_mediana` |
 | `eco_unidades_economicas` | `ranking_dual_bars` (1 métrica) | `/api/indicators/eco_unidades_economicas` |
 
+Actualización automática (Vigilancia INEGI → familia Indicadores): `socio_poblacion`, `socio_crecimiento`, `socio_edad_mediana` — ver `docs/inegi_watcher/MAPEO_INDICADORES_*.md`.
+
 Los demás indicadores siguen en flujo legacy (`*Viz.js` + rutas `/api/comparativas/*` o `/api/vistas/*`).
 
 Layouts del dashboard y exportación PNG/CSV de los pilotos **no cambian** (siguen `setPoblacionLayout`, `poblacionExport.js`, etc.).

@@ -47,6 +47,8 @@ let _pollTimer = null;
 let _mode = "spatial"; // spatial | indicators | contexto
 let _indScope = "estatal"; // estatal (tab_municipal) | nacional (tab_nacional)
 let _templates = [];
+let _temporalityRequired = false;
+let _temporalitySource = null;
 
 function templateIsNacional(t) {
   return t?.scope === "nacional" || t?.target_table === "tab_nacional";
@@ -75,6 +77,108 @@ function setMsg(el, msg, ok = true) {
   el.className = `small ${ok ? "text-success" : "text-danger"}`;
 }
 
+function clearTemporalityForm() {
+  ["drEditionLabel", "drPeriodLabel", "drPubDate", "drSourceUrl", "drTemporalNotes"].forEach(
+    (id) => {
+      const el = $(id);
+      if (el) el.value = "";
+    }
+  );
+}
+
+function readTemporalityPayload() {
+  const edition = ($("drEditionLabel")?.value || "").trim();
+  const periodo = ($("drPeriodLabel")?.value || "").trim();
+  const publication_date = ($("drPubDate")?.value || "").trim();
+  const source_url = ($("drSourceUrl")?.value || "").trim();
+  const temporal_notes = ($("drTemporalNotes")?.value || "").trim();
+  const out = {};
+  if (edition) out.edition_label = edition;
+  if (periodo) out.reference_period_label = periodo;
+  if (publication_date) out.publication_date = publication_date;
+  if (source_url) out.source_url = source_url;
+  if (temporal_notes) out.temporal_notes = temporal_notes;
+  return out;
+}
+
+function setEarlyTemporalityHint(required, source) {
+  const early = $("drTemporalityHintEarly");
+  if (!early) return;
+  if (!required) {
+    early.classList.add("d-none");
+    early.textContent = "";
+    return;
+  }
+  const name = source?.source_name || source?.source_key || "una fuente con vigencia";
+  early.classList.remove("d-none");
+  early.innerHTML =
+    `<strong>Temporalidad requerida.</strong> Este indicador/capa alimenta «${escapeHtml(
+      name
+    )}». ` +
+    `Pasos: 1) Descargar molde → 2) Subir y validar → 3) En la vista previa, completar ` +
+    `<em>Edición / corte</em> y <em>Periodo</em> → 4) Aplicar a producción.`;
+}
+
+async function queryTemporalityRequirement({ targetTable, templateId } = {}) {
+  const params = new URLSearchParams();
+  if (targetTable) params.set("target_table", targetTable);
+  if (templateId) params.set("template_id", templateId);
+  if (!params.toString()) {
+    return { required: false, source: null };
+  }
+  try {
+    const { res, data } = await adminFetch(
+      `/api/admin/vigencia/requirement?${params.toString()}`
+    );
+    if (!res?.ok) return { required: false, source: null };
+    return { required: !!data?.required, source: data?.source || null };
+  } catch {
+    return { required: false, source: null };
+  }
+}
+
+async function refreshTemporalityPreviewFromSelectors() {
+  const target = ($("drTarget")?.value || "").trim();
+  const templateId = ($("drTemplate")?.value || "").trim();
+  const q =
+    _mode === "indicators"
+      ? { templateId }
+      : _mode === "spatial"
+        ? { targetTable: target }
+        : {};
+  const { required, source } = await queryTemporalityRequirement(q);
+  setEarlyTemporalityHint(required, source);
+}
+
+async function refreshTemporalityGate(job) {
+  const box = $("drTemporalityBox");
+  if (!box) return;
+  const report = job?.report || {};
+  const target = String(job?.target_table || report.target_table || "").trim();
+  const templateId = String(report.template_id || "").trim();
+  _temporalityRequired = false;
+  _temporalitySource = null;
+  box.classList.add("d-none");
+  box.dataset.required = "0";
+  const { required, source } = await queryTemporalityRequirement({
+    targetTable: target,
+    templateId,
+  });
+  if (!required) return;
+  _temporalityRequired = true;
+  _temporalitySource = source;
+  const name = source?.source_name || source?.source_key || "fuente";
+  const hint = $("drTemporalityHint");
+  if (hint) {
+    hint.textContent =
+      `Esta carga alimenta «${name}». Indica edición/corte y periodo de referencia antes de aplicar. ` +
+      "Cerrar avisos del portal no sustituye registrar la temporalidad aquí.";
+  }
+  box.classList.remove("d-none");
+  box.dataset.required = "1";
+  setEarlyTemporalityHint(true, source);
+}
+
 function escapeHtml(s) {
   return String(s || "")
     .replace(/&/g, "&amp;")
@@ -87,7 +191,7 @@ function setBusyUi(on) {
   document.body.classList.toggle("dr-is-busy", _busy);
   const overlay = $("drBusyOverlay");
   if (overlay) overlay.hidden = !_busy;
-  ["drUploadBtn", "drApplyBtn", "drCancelBtn", "drLogoutBtn", "drTarget", "drFile", "drDbfEncoding", "drTemplate", "drIndFile", "drContextoFile", "drModeSpatial", "drModeIndicators", "drModeContexto", "drMoldBtn", "drSynthBtn", "drSynthSeed", "drSynthChanges", "drSynthJitter", "drScopeEstatal", "drScopeNacional"].forEach(
+  ["drUploadBtn", "drApplyBtn", "drCancelBtn", "drLogoutBtn", "drTarget", "drFile", "drDbfEncoding", "drTemplate", "drIndFile", "drContextoFile", "drModeSpatial", "drModeIndicators", "drModeContexto", "drModeHistory", "drMoldBtn", "drSynthBtn", "drSynthSeed", "drSynthChanges", "drSynthJitter", "drScopeEstatal", "drScopeNacional"].forEach(
     (id) => {
       const el = $(id);
       if (el) el.disabled = _busy;
@@ -201,26 +305,43 @@ function initKitGroPanel() {
 
 function syncPreviewPanels(mode) {
   const isCtx = mode === "contexto";
-  $("drPreviewCard")?.classList.toggle("d-none", isCtx);
-  $("drContextoPanel")?.classList.toggle("d-none", !isCtx);
-  $("drHistoryTable")?.closest(".card")?.classList.toggle("d-none", isCtx);
-  $("drVersionsList")?.closest(".card")?.classList.toggle("d-none", isCtx);
+  const isHist = mode === "history";
+  $("drPreviewCard")?.classList.toggle("d-none", isCtx || isHist);
+  $("drContextoPanel")?.classList.toggle("d-none", !isCtx || isHist);
+  $("drHistoryModePanel")?.classList.toggle("d-none", !isHist);
+  document.querySelector(".dr-refresh-col")?.classList.toggle("d-none", isHist);
 }
 
 function setMode(mode) {
-  _mode = mode === "indicators" ? "indicators" : mode === "contexto" ? "contexto" : "spatial";
+  _mode =
+    mode === "indicators"
+      ? "indicators"
+      : mode === "contexto"
+        ? "contexto"
+        : mode === "history"
+          ? "history"
+          : "spatial";
   syncPreviewPanels(_mode);
   $("drSpatialFields")?.classList.toggle("d-none", _mode !== "spatial");
   $("drIndicatorFields")?.classList.toggle("d-none", _mode !== "indicators");
   $("drContextoFields")?.classList.toggle("d-none", _mode !== "contexto");
   $("drIndScopeTabs")?.classList.toggle("d-none", _mode !== "indicators");
-  $("drDerivedCard")?.classList.toggle("d-none", _mode !== "spatial" && _mode !== "indicators");
+  $("drDerivedCard")?.classList.toggle(
+    "d-none",
+    _mode !== "spatial" && _mode !== "indicators"
+  );
   if (_mode === "spatial" || _mode === "indicators") {
     void loadResumenMeta();
+  }
+  if (_mode === "history") {
+    setBusyUi(false);
+    void loadJobs();
+    void loadVersions();
   }
   const spat = $("drModeSpatial");
   const ind = $("drModeIndicators");
   const ctx = $("drModeContexto");
+  const hist = $("drModeHistory");
   if (spat) {
     spat.classList.toggle("btn-primary", _mode === "spatial");
     spat.classList.toggle("btn-outline-secondary", _mode !== "spatial");
@@ -232,6 +353,10 @@ function setMode(mode) {
   if (ctx) {
     ctx.classList.toggle("btn-primary", _mode === "contexto");
     ctx.classList.toggle("btn-outline-secondary", _mode !== "contexto");
+  }
+  if (hist) {
+    hist.classList.toggle("btn-primary", _mode === "history");
+    hist.classList.toggle("btn-outline-secondary", _mode !== "history");
   }
   const btn = $("drUploadBtn");
   if (btn) {
@@ -259,6 +384,29 @@ async function downloadContextoMold() {
   });
   if (!ok) {
     setMsg($("drUploadMsg"), message || "No se pudo descargar el molde Excel", false);
+  }
+}
+
+function syncDictBtn() {
+  const btn = $("drDictBtn");
+  if (btn) btn.disabled = !$("drTarget")?.value?.trim();
+}
+
+async function downloadTargetDictionary() {
+  const table = $("drTarget")?.value?.trim();
+  if (!table || _busy) return;
+  const btn = $("drDictBtn");
+  if (btn) btn.disabled = true;
+  try {
+    const { ok, message } = await adminDownloadBlob(
+      `/api/data-refresh/targets/${encodeURIComponent(table)}/dictionary?format=xlsx`,
+      { filename: `diccionario_${table}.xlsx` }
+    );
+    if (!ok) {
+      setMsg($("drUploadMsg"), message || "No se pudo descargar el diccionario", false);
+    }
+  } finally {
+    syncDictBtn();
   }
 }
 
@@ -380,6 +528,7 @@ function syncTemplateUi() {
   }
   if (moldBtn) moldBtn.disabled = !t || _busy;
   if (synthBtn) synthBtn.disabled = !t || _busy;
+  void refreshTemporalityPreviewFromSelectors();
 }
 
 function fillTemplateSelect() {
@@ -581,6 +730,7 @@ async function loadTargets() {
   $("drInstanceEmptyHint")?.classList.add("d-none");
   syncKitGroPanelVisibility();
   sel.innerHTML = `<option value="">— Seleccione tabla destino —</option>${opts}`;
+  syncDictBtn();
 }
 
 async function loadJobs() {
@@ -675,7 +825,8 @@ function formatHistoryDate(iso) {
 async function loadVersions() {
   const host = $("drVersionsList");
   if (!host) return;
-  const params = new URLSearchParams({ limit: "30" });
+  host.innerHTML = `<p class="small text-muted mb-0">Buscando versiones / backups…</p>`;
+  const params = new URLSearchParams({ limit: "50", sync: "1" });
   if (_mode === "indicators") {
     params.set("table_name", "valor");
   }
@@ -685,44 +836,153 @@ async function loadVersions() {
     return;
   }
   let versions = data.versions || [];
-  if (_mode === "spatial") {
-    versions = versions.filter((v) => (v.kind || "spatial") === "spatial");
-  } else if (_mode === "indicators") {
+  if (_mode === "indicators") {
     versions = versions.filter(
       (v) => (v.kind || "") === "amigo_valor" || (v.table_name || "") === "valor"
     );
+  } else if (_mode === "spatial") {
+    versions = versions.filter((v) => {
+      const k = String(v.kind || "spatial").toLowerCase();
+      return k === "spatial" || k === "";
+    });
+  } else {
+    // history: mostrar todo lo restaurable excepto indicadores amigo
+    versions = versions.filter((v) => {
+      const k = String(v.kind || "spatial").toLowerCase();
+      return k !== "amigo_valor";
+    });
   }
+  const sync = data.sync || {};
+  const syncDiag = (() => {
+    const bits = [];
+    const keep = sync.keep != null ? sync.keep : 3;
+    const prunedN = Number(sync.prune?.dropped || 0);
+    const uncatN = Number(sync.prune_uncataloged?.dropped || 0);
+    if (sync.registered > 0) {
+      bits.push(
+        `Registrados ahora: <strong>${escapeHtml(String(sync.registered))}</strong>.`
+      );
+    }
+    if (sync.cataloged != null) {
+      bits.push(
+        `En catálogo (espacial): <strong>${escapeHtml(String(sync.cataloged))}</strong> · retención máx. ${escapeHtml(String(keep))} / tabla.`
+      );
+    }
+    if (prunedN > 0 || uncatN > 0) {
+      bits.push(
+        `Depurados: ${escapeHtml(String(prunedN))} por retención` +
+          (uncatN > 0
+            ? `, ${escapeHtml(String(uncatN))} huérfanos en geo`
+            : "") +
+          `.`
+      );
+    }
+    if (sync.already_in_catalog > 0 && sync.registered === 0 && prunedN === 0) {
+      bits.push(
+        `Sin pendientes nuevos (${escapeHtml(String(sync.already_in_catalog))} ya catalogados).`
+      );
+    }
+    if (Array.isArray(sync.errors) && sync.errors.length) {
+      bits.push(
+        `Errores: <code>${escapeHtml(sync.errors.slice(0, 3).join(" · "))}</code>`
+      );
+    }
+    return bits.length
+      ? `<div class="alert alert-info py-1 px-2 small mb-2">${bits.join("<br/>")}</div>`
+      : "";
+  })();
   if (!versions.length) {
-    host.innerHTML = `<p class="small text-muted mb-0">Sin versiones retenidas aún (aparecen tras un apply exitoso). Máx. 3 por instancia.</p>`;
+    host.innerHTML = `${syncDiag}
+      <div class="alert alert-warning py-2 px-2 small mb-2">
+        <strong>Sin versiones restaurables en el catálogo.</strong><br/>
+        Backups detectados en geo: ${escapeHtml(String(sync.found ?? "—"))}.
+        Reinicie el API si acaba de desplegar el fix, luego pulse
+        <em>Sincronizar backups huérfanos</em>.
+      </div>
+      <button type="button" class="btn btn-outline-primary btn-sm" id="drVersionsSyncBtn">
+        Sincronizar backups huérfanos
+      </button>`;
+    $("drVersionsSyncBtn")?.addEventListener("click", () => void syncVersionsNow());
     return;
   }
-  host.innerHTML = versions
-    .map((v) => {
-      const when = formatHistoryDate(v.created_at);
-      const rows =
-        v.row_count != null ? `${fmtInt(v.row_count)} filas` : "—";
-      const qual = `${v.schema_name || "—"}.${v.table_name || ""}`;
-      return `<div class="border rounded p-2 mb-1 small">
+  host.innerHTML =
+    syncDiag +
+    versions
+      .map((v) => {
+        const when = formatHistoryDate(v.created_at);
+        const rows =
+          v.row_count != null ? `${fmtInt(v.row_count)} filas` : "—";
+        const qual = `${v.schema_name || "—"}.${v.table_name || ""}`;
+        return `<div class="border rounded p-2 mb-1 small">
         <div class="d-flex justify-content-between gap-2 align-items-start">
           <div>
             <div><code>${escapeHtml(qual)}</code> · ${escapeHtml(when)}</div>
             <div class="text-muted">${escapeHtml(rows)} · <code>${escapeHtml(
-        v.backup_table || ""
-      )}</code></div>
+          v.backup_table || ""
+        )}</code></div>
           </div>
           <button type="button" class="btn btn-outline-warning btn-sm flex-shrink-0" data-restore="${
             v.id
           }">Restaurar</button>
         </div>
       </div>`;
-    })
-    .join("");
+      })
+      .join("");
   host.querySelectorAll("[data-restore]").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (_busy) return;
       void restoreVersion(btn.getAttribute("data-restore"));
     });
   });
+}
+
+async function syncVersionsNow() {
+  if (_busy) return;
+  const host = $("drVersionsList");
+  if (host) {
+    host.innerHTML = `<p class="small text-muted mb-0">Sincronizando y depurando (máx. 3/tabla)…</p>`;
+  }
+  const { res, data } = await adminFetch("/api/data-refresh/versions/sync", {
+    method: "POST",
+  });
+  if (!res?.ok) {
+    if (host) {
+      const detail =
+        data?.detail?.message ||
+        data?.sync?.error ||
+        (Array.isArray(data?.sync?.errors) && data.sync.errors[0]) ||
+        "No se pudo sincronizar";
+      host.innerHTML = `<p class="small text-danger mb-0">${escapeHtml(
+        String(detail)
+      )}</p>`;
+    }
+    return;
+  }
+  await loadVersions();
+}
+
+async function pruneVersionsNow() {
+  if (_busy) return;
+  const ok = window.confirm(
+    "¿Depurar versiones? Se conservan como máximo 3 por tabla y se eliminan backups huérfanos en geo."
+  );
+  if (!ok) return;
+  const host = $("drVersionsList");
+  if (host) {
+    host.innerHTML = `<p class="small text-muted mb-0">Depurando backups antiguos…</p>`;
+  }
+  const { res, data } = await adminFetch("/api/data-refresh/versions/prune", {
+    method: "POST",
+  });
+  if (!res?.ok) {
+    if (host) {
+      host.innerHTML = `<p class="small text-danger mb-0">${escapeHtml(
+        data?.detail?.message || "No se pudo depurar"
+      )}</p>`;
+    }
+    return;
+  }
+  await loadVersions();
 }
 
 async function restoreVersion(versionId) {
@@ -1117,6 +1377,13 @@ function renderJob(job) {
   } else if (isDerived) {
     setMsg($("drApplyMsg"), "", true);
   }
+  if (!isDerived && job.status === "ready") {
+    void refreshTemporalityGate(job);
+  } else {
+    const box = $("drTemporalityBox");
+    box?.classList.add("d-none");
+    _temporalityRequired = false;
+  }
 }
 
 async function normalizeGeometry(accept) {
@@ -1369,6 +1636,18 @@ async function applyCurrent() {
     return;
   }
   const kind = _currentJobKind === "indicator" ? "indicator" : "spatial";
+  const temporality = readTemporalityPayload();
+  if (_temporalityRequired) {
+    if (!temporality.edition_label && !temporality.reference_period_label) {
+      setMsg(
+        $("drApplyMsg"),
+        "Temporalidad requerida: captura edición/corte o periodo de referencia antes de aplicar.",
+        false
+      );
+      $("drEditionLabel")?.focus();
+      return;
+    }
+  }
 
   if (
     !confirm(
@@ -1391,7 +1670,7 @@ async function applyCurrent() {
   try {
     const { res, data, networkError } = await adminFetch(path, {
       method: "POST",
-      body: "{}",
+      body: JSON.stringify(temporality),
     });
     if (networkError || !res) {
       setMsg(
@@ -1578,15 +1857,17 @@ function wireDataRefreshStudioUi() {
   $("drUploadBtn")?.addEventListener("click", () => void uploadAndCompare());
   $("drApplyBtn")?.addEventListener("click", () => void applyCurrent());
   $("drCancelBtn")?.addEventListener("click", () => void cancelCurrent());
-  $("drModeSpatial")?.addEventListener("click", () => {
-    if (!_busy) setMode("spatial");
-  });
-  $("drModeIndicators")?.addEventListener("click", () => {
-    if (!_busy) setMode("indicators");
-  });
-  $("drModeContexto")?.addEventListener("click", () => {
-    if (!_busy) setMode("contexto");
-  });
+  // Delegación: el HTML v2 puede llegar antes/después; data-mode cubre las 4 pestañas
+  const modeGroup = document.querySelector('[aria-label="Modo Data Refresh"]');
+  if (modeGroup && !modeGroup.dataset.drModeBound) {
+    modeGroup.dataset.drModeBound = "1";
+    modeGroup.addEventListener("click", (ev) => {
+      const btn = ev.target?.closest?.("[data-mode]");
+      if (!btn || _busy) return;
+      const mode = btn.getAttribute("data-mode");
+      if (mode) setMode(mode);
+    });
+  }
   $("drScopeEstatal")?.addEventListener("click", () => {
     if (!_busy) setIndScope("estatal");
   });
@@ -1595,9 +1876,15 @@ function wireDataRefreshStudioUi() {
   });
   $("drMoldBtn")?.addEventListener("click", () => void downloadIndicatorMold());
   $("drContextoMoldBtn")?.addEventListener("click", () => void downloadContextoMold());
+  $("drTarget")?.addEventListener("change", () => {
+    syncDictBtn();
+    void refreshTemporalityPreviewFromSelectors();
+  });
+  $("drDictBtn")?.addEventListener("click", () => void downloadTargetDictionary());
   $("drSynthBtn")?.addEventListener("click", () => void downloadSyntheticIndicator());
   $("drHistoryRefresh")?.addEventListener("click", () => void loadJobs());
   $("drVersionsRefresh")?.addEventListener("click", () => void loadVersions());
+  $("drVersionsPrune")?.addEventListener("click", () => void pruneVersionsNow());
   $("drDerivedConteosBtn")?.addEventListener("click", () => void refreshMunicipioConteos());
   $("drResumenMoldBtn")?.addEventListener("click", () => void downloadResumenMold());
   $("drResumenUploadBtn")?.addEventListener("click", () => void uploadResumenFile());

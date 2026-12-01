@@ -34,7 +34,7 @@ async function parseJsonResponse(res) {
   return data;
 }
 
-/** Capas habilitadas para el menú desplegable (paso 1). */
+/** Capas habilitadas para el menú desplegable (paso 1). Sin PostGIS: solo catálogo. */
 export async function fetchCapasAnalisis() {
   const res = await fetch(API_CAPAS_URL, { headers: { Accept: "application/json" } });
   const data = await parseJsonResponse(res);

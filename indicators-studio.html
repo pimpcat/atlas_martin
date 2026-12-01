@@ -67,49 +67,72 @@
               </div>
             </div>
             <div class="card-body p-2">
-              <div class="d-flex flex-wrap gap-1 mb-2" role="group" aria-label="Espacio de trabajo">
-                <button type="button" class="btn btn-sm btn-primary" id="indStudioWsCore">Indicadores (CORE)</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioWsMenu">Publicaciones (menú)</button>
+              <div class="ind-studio-side-tabs mb-2" role="tablist" aria-label="Panel lateral">
+                <button type="button" class="ind-studio-side-tab is-active" role="tab" aria-selected="true" data-side-tab="list">Indicadores</button>
+                <button type="button" class="ind-studio-side-tab" role="tab" aria-selected="false" data-side-tab="versions">Versiones</button>
+                <button type="button" class="ind-studio-side-tab" role="tab" aria-selected="false" data-side-tab="audit">Actividad</button>
               </div>
-              <div id="indStudioList" style="max-height:42vh;overflow:auto"></div>
-            </div>
-          </div>
-          <div class="card shadow-sm visor-studio-card flex-grow-1">
-            <div class="card-header d-flex align-items-center justify-content-between gap-2">
-              <span class="fw-semibold">Registro de actividad</span>
-              <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioAuditRefreshBtn">Actualizar</button>
-            </div>
-            <div class="card-body p-2" id="indStudioAudit" style="max-height:28vh;overflow:auto">
-              <p class="small text-muted mb-0">Cargando registro…</p>
+              <div data-side-pane="list">
+                <div class="d-flex flex-wrap gap-1 mb-2" role="group" aria-label="Espacio de trabajo">
+                  <button type="button" class="btn btn-sm btn-primary" id="indStudioWsCore" title="Qué valores tiene cada indicador">1 · Datos del indicador</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioWsMenu" title="Cómo se ve cada indicador en el Atlas">2 · Vista en el Atlas</button>
+                </div>
+                <div id="indStudioList" style="max-height:60vh;overflow:auto"></div>
+              </div>
+              <div data-side-pane="versions" class="d-none">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                  <span class="small text-muted">Copia automática en cada publicación.</span>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioVersionsRefreshBtn">Actualizar</button>
+                </div>
+                <div id="indStudioVersions" class="ind-studio-side-scroll">
+                  <p class="small text-muted mb-0">Cada vez que publica se guarda una copia. Puede volver a cualquiera.</p>
+                </div>
+              </div>
+              <div data-side-pane="audit" class="d-none">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                  <span class="small text-muted">Quién cambió qué y cuándo.</span>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioAuditRefreshBtn">Actualizar</button>
+                </div>
+                <div id="indStudioAudit" class="ind-studio-side-scroll">
+                  <p class="small text-muted mb-0">Cargando registro…</p>
+                </div>
+              </div>
             </div>
           </div>
         </div>
         <div class="col-lg-8">
           <div class="card shadow-sm visor-studio-card">
             <div class="card-body p-3 p-md-4">
-              <div id="indStudioFormEmpty" class="text-muted small">Seleccione un indicador CORE o cree uno nuevo. Las publicaciones del menú están en el otro espacio.</div>
+              <div id="indStudioFormEmpty" class="text-muted small">
+                <p class="mb-2">Publicar un indicador tiene tres pasos:</p>
+                <ol class="mb-0 ps-3">
+                  <li><strong>Datos del indicador:</strong> qué valores tiene (p. ej. población 2010 y 2020).</li>
+                  <li><strong>Vista en el Atlas:</strong> nombre en el menú, tipo de gráfica y ficha técnica, con vista previa.</li>
+                  <li><strong>Actualización de datos:</strong> descargar la plantilla de Excel, llenarla y cargarla.</li>
+                </ol>
+              </div>
               <form id="indStudioCoreForm" class="d-none d-grid gap-3" onsubmit="return false;">
                 <div>
-                  <span class="badge text-bg-primary">Indicador CORE</span>
-                  <span class="small text-muted ms-1">Métricas en AMIGO-00-CORE. Independiente del menú del Atlas.</span>
+                  <span class="badge text-bg-primary">Datos del indicador</span>
+                  <span class="small text-muted ms-1">Qué valores tiene. No cambia nada visible en el Atlas.</span>
                 </div>
                 <p class="small text-muted mb-0">
-                  Guardar escribe solo el contrato (clave + métricas). Con eso ya hay molde para
-                  <a href="./data-refresh-studio.html" target="_blank" rel="noopener">Data Refresh Studio</a>.
-                  La gráfica y el menú se configuran después, en Publicaciones.
+                  Al guardar se crea la plantilla de Excel para cargar los valores en
+                  <a href="./data-refresh-studio.html" target="_blank" rel="noopener">Actualización de datos</a>.
+                  La gráfica y el menú se configuran después, en «Vista en el Atlas».
                 </p>
                 <div class="row g-2">
-                  <div class="col-md-4">
-                    <label class="form-label small" for="fCoreClave">Clave</label>
-                    <input id="fCoreClave" class="form-control form-control-sm" pattern="[a-z][a-z0-9_]*" placeholder="caracteristicas_economicas" />
-                    <div class="form-text">No se cambia después de guardar.</div>
-                  </div>
                   <div class="col-md-4">
                     <label class="form-label small" for="fCoreNombre">Nombre</label>
                     <input id="fCoreNombre" class="form-control form-control-sm" placeholder="Características económicas" />
                   </div>
                   <div class="col-md-4">
-                    <label class="form-label small" for="fCoreTema">Tema</label>
+                    <label class="form-label small" for="fCoreClave">Clave interna</label>
+                    <input id="fCoreClave" class="form-control form-control-sm font-monospace" pattern="[a-z][a-z0-9_]*" placeholder="Se genera del nombre" />
+                    <div class="form-text">Se llena sola a partir del nombre. No se cambia después de guardar.</div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label small" for="fCoreTema">Tema (opcional)</label>
                     <input id="fCoreTema" class="form-control form-control-sm" placeholder="economia" />
                   </div>
                   <div class="col-12">
@@ -118,17 +141,17 @@
                   </div>
                 </div>
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                  <div class="fw-semibold small mb-0">Métricas</div>
-                  <button type="button" class="btn btn-sm btn-outline-primary" id="indStudioMetricAddBtn">+ Métrica</button>
+                  <div class="fw-semibold small mb-0">Valores que tiene el indicador</div>
+                  <button type="button" class="btn btn-sm btn-outline-primary" id="indStudioMetricAddBtn">+ Agregar valor</button>
                 </div>
                 <div id="indStudioMetricsHost"></div>
-                <div class="form-text">Niveles = cobertura territorial. Periodo molde = año sugerido al cargar XLSX en Refresh.</div>
+                <div class="form-text">Un renglón por cada dato (p. ej. «Población 2010», «Población 2020»). Marque para qué territorios hay valores. El año se sugiere al cargar el Excel.</div>
                 <div id="indStudioCoreStatus" class="small text-muted"></div>
                 <div id="indStudioCoreFormError" class="small text-danger d-none"></div>
                 <div id="indStudioCoreFormOk" class="small text-success d-none"></div>
                 <div class="d-flex flex-wrap gap-2">
-                  <button type="button" class="btn btn-sm btn-primary" id="indStudioCoreSaveBtn">Guardar en CORE</button>
-                  <button type="button" class="btn btn-sm btn-outline-primary" id="indStudioCoreToPubBtn">Crear publicación en el menú</button>
+                  <button type="button" class="btn btn-sm btn-primary" id="indStudioCoreSaveBtn">Guardar datos del indicador</button>
+                  <button type="button" class="btn btn-sm btn-outline-primary" id="indStudioCoreToPubBtn">Siguiente: crear su vista en el Atlas →</button>
                 </div>
               </form>
               <form id="indStudioForm" class="d-none d-grid gap-3">
@@ -137,27 +160,27 @@
                 <div id="indStudioCopyHint" class="small border rounded p-2 d-none text-primary" role="status"></div>
 
                 <div class="border rounded p-3" data-wizard-step="1">
-                  <div class="fw-semibold small mb-2">1. Identidad en el menú</div>
+                  <div class="fw-semibold small mb-2">1. Nombre y lugar en el menú</div>
                   <div class="row g-2">
-                    <div class="col-md-4">
-                      <label class="form-label small">Identificador interno</label>
-                      <input id="fId" class="form-control form-control-sm" required pattern="[a-z][a-z0-9_]*" placeholder="eco_mi_indicador" />
-                      <div class="form-text">Solo minúsculas, números y _. No se cambia después de publicar.</div>
-                    </div>
-                    <div class="col-md-4">
-                      <label class="form-label small">Grupo del menú</label>
-                      <select id="fGroup" class="form-select form-select-sm"></select>
-                    </div>
-                    <div class="col-md-4">
-                      <label class="form-label small">¿Visible en el Atlas?</label>
-                      <select id="fEnabled" class="form-select form-select-sm">
-                        <option value="true">Sí</option>
-                        <option value="false">No</option>
-                      </select>
-                    </div>
                     <div class="col-md-6">
                       <label class="form-label small">Nombre que ve el usuario</label>
                       <input id="fLabel" class="form-control form-control-sm" required placeholder="Características económicas" />
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label small">Grupo del menú</label>
+                      <select id="fGroup" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label small">¿Visible en el Atlas?</label>
+                      <select id="fEnabled" class="form-select form-select-sm">
+                        <option value="true">Sí</option>
+                        <option value="false">No (borrador)</option>
+                      </select>
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label small">Clave interna</label>
+                      <input id="fId" class="form-control form-control-sm font-monospace" required pattern="[a-z][a-z0-9_]*" placeholder="Se genera del nombre" />
+                      <div class="form-text">Se llena sola a partir del nombre. No se cambia después de publicar.</div>
                     </div>
                     <div class="col-md-6">
                       <label class="form-label small">Texto breve bajo el nombre</label>
@@ -171,56 +194,49 @@
                       <label class="form-label small">Nombre de archivos al exportar</label>
                       <input id="fExportPrefix" class="form-control form-control-sm" placeholder="mi_indicador" />
                     </div>
+                    <div class="col-12" id="indStudioVigenciaNestHost">
+                      <!-- relleno por vigenciaNestBirth -->
+                    </div>
                   </div>
                 </div>
 
                 <div class="border rounded p-3 d-none" data-wizard-step="2" style="border-color: rgba(13,110,253,0.35) !important">
                   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                     <div>
-                      <span class="badge text-bg-primary">2. Indicador CORE</span>
-                      <span class="small text-muted ms-1">Solo se enlaza; las métricas se editan en Indicadores</span>
+                      <span class="badge text-bg-primary">2. ¿Qué datos muestra?</span>
+                      <span class="small text-muted ms-1">Elija los datos del indicador</span>
                     </div>
                     <div class="d-flex flex-wrap gap-1">
-                      <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioCoreOpenEditorBtn" title="Abrir el indicador en el editor CORE">Editar métricas</button>
-                      <button type="button" class="btn btn-sm btn-outline-primary" id="indStudioCoreSyncFieldsBtn" title="Copiar métricas al constructor de campos (paso Datos)">Sincronizar → Datos</button>
+                      <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioCoreOpenEditorBtn" title="Abrir los datos de este indicador para editarlos">Editar datos</button>
+                      <button type="button" class="btn btn-sm btn-outline-primary" id="indStudioCoreSyncFieldsBtn" title="Usar estos valores como columnas de la gráfica (paso 3)">Usar estos valores en la gráfica →</button>
                     </div>
                   </div>
                   <p class="small text-muted mb-2">
-                    Elija un indicador ya guardado en CORE. Si aún no existe, créelo en el espacio <strong>Indicadores (CORE)</strong>.
+                    Si aún no existen, créelos primero en <strong>1 · Datos del indicador</strong>.
                   </p>
                   <div class="row g-2 mb-2">
                     <div class="col-md-6">
-                      <label class="form-label small" for="fCorePick">Indicador</label>
+                      <label class="form-label small" for="fCorePick">Datos del indicador</label>
                       <select id="fCorePick" class="form-select form-select-sm"></select>
                     </div>
                   </div>
-                  <div id="indStudioCorePickSummary" class="small ind-studio-hint-box border rounded p-2">Seleccione un indicador para ver sus métricas.</div>
+                  <div id="indStudioCorePickSummary" class="small ind-studio-hint-box border rounded p-2">Elija los datos para ver qué valores tienen.</div>
                 </div>
 
                 <div class="border rounded p-3 d-none" data-wizard-step="3">
-                  <div class="fw-semibold small mb-2">3. Datos y columnas</div>
+                  <div class="fw-semibold small mb-2">3. Columnas que se muestran</div>
                   <div class="row g-2">
-                    <div class="col-md-4">
-                      <label class="form-label small">Qué información incluye</label>
-                      <select id="fProfile" class="form-select form-select-sm"></select>
-                      <div class="form-text">Ranking de municipios, con nacional/estado, etc.</div>
-                    </div>
-                    <div class="col-md-4 d-none" data-studio-field="handler">
-                      <label class="form-label small">Cálculo especial (avanzado)</label>
-                      <select id="fHandler" class="form-select form-select-sm"></select>
-                      <div class="form-text">Déjelo en «ninguno» salvo indicación del equipo técnico.</div>
-                    </div>
-                    <div class="col-md-4">
-                      <label class="form-label small">Tabla de la base de datos</label>
+                    <div class="col-md-6">
+                      <label class="form-label small">¿De dónde salen los valores?</label>
                       <select id="fTable" class="form-select form-select-sm">
-                        <option value="tab_municipal">Municipios (tab_municipal)</option>
-                        <option value="tab_nacional">Nacional / entidades (tab_nacional)</option>
-                        <option value="c_mun">Catálogo municipal (c_mun)</option>
+                        <option value="tab_municipal">Datos por municipio</option>
+                        <option value="tab_nacional">Datos del país y de los estados</option>
+                        <option value="c_mun">Catálogo de municipios</option>
                       </select>
                     </div>
                     <div class="col-12">
-                      <div class="fw-semibold small mb-1">Constructor de campos</div>
-                      <div class="form-text mb-2">Añada campos a mano o con «Ver columnas». Clave, columna BD, etiqueta y tipo. Use ▲ ▼ para el orden.</div>
+                      <div class="fw-semibold small mb-1">Columnas</div>
+                      <div class="form-text mb-2">Lo más fácil: «Usar estos valores en la gráfica» (paso 2) o «Ver columnas disponibles». Cambie el nombre visible si hace falta y ordene con ▲ ▼.</div>
                       <div id="indStudioFieldsEditor" class="ind-studio-fields-editor mb-2"></div>
                       <div class="d-flex flex-wrap gap-2 mb-2">
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioFieldAddBtn">+ Campo</button>
@@ -228,27 +244,45 @@
                       <textarea id="fFields" class="d-none" aria-hidden="true" tabindex="-1"></textarea>
                     </div>
                     <div class="col-12 d-flex flex-wrap gap-2 align-items-center">
-                      <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioLoadColsBtn">Ver columnas de la tabla</button>
+                      <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioLoadColsBtn">Ver columnas disponibles</button>
                       <span class="small text-muted" id="indStudioColsHint"></span>
                     </div>
                     <div class="col-12">
                       <div id="indStudioColsPicker" class="ind-studio-cols-picker d-none" aria-live="polite"></div>
                     </div>
+                    <div class="col-12">
+                      <details class="border rounded p-2 ind-studio-advanced">
+                        <summary class="small">Opciones avanzadas (equipo técnico)</summary>
+                        <div class="row g-2 mt-1">
+                          <div class="col-md-6">
+                            <label class="form-label small" for="fProfile">Filas que incluye la respuesta</label>
+                            <select id="fProfile" class="form-select form-select-sm"></select>
+                            <div class="form-text">Se ajusta solo según la gráfica elegida en el paso 4.</div>
+                          </div>
+                          <div class="col-md-6" data-studio-field="handler">
+                            <label class="form-label small" for="fHandler">Cálculo especial</label>
+                            <select id="fHandler" class="form-select form-select-sm"></select>
+                            <div class="form-text">Déjelo en «ninguno» salvo indicación del equipo técnico.</div>
+                          </div>
+                        </div>
+                      </details>
+                    </div>
                   </div>
                 </div>
 
                 <div class="border rounded p-3 d-none" data-wizard-step="4">
-                  <div class="fw-semibold small mb-2">4. Cómo se ve en el Atlas</div>
+                  <div class="fw-semibold small mb-2">4. Tipo de gráfica</div>
                   <div class="row g-2">
-                    <div class="col-md-6">
-                      <label class="form-label small">Tipo de gráfica o tabla</label>
-                      <select id="fPreset" class="form-select form-select-sm"></select>
+                    <div class="col-12">
+                      <div id="indStudioPresetGallery" class="ind-studio-gallery" role="radiogroup" aria-label="Tipo de gráfica"></div>
+                      <select id="fPreset" class="d-none" aria-hidden="true" tabindex="-1"></select>
                       <div class="form-text" id="indStudioPresetHint">Elija el diseño visual.</div>
                     </div>
+                    <div class="col-12" id="indStudioProfileChoice"></div>
                     <div class="col-md-6" data-studio-field="sort_by">
                       <label class="form-label small">Ordenar el ranking por</label>
                       <select id="fSortBy" class="form-select form-select-sm"></select>
-                      <div class="form-text">Se llena con las columnas definidas arriba.</div>
+                      <div class="form-text">El municipio con el valor más alto de esta columna queda arriba.</div>
                     </div>
                     <div class="col-md-6 d-none" data-studio-field="ranking">
                       <label class="form-label small">¿Mostrar ranking municipal?</label>
@@ -271,14 +305,16 @@
                       <div class="form-text">Municipios en cada extremo del ranking (1–50).</div>
                     </div>
                     <div class="col-md-6 d-none" data-studio-field="bar_metrics">
-                      <label class="form-label small">Series / columnas de las barras</label>
-                      <select id="fBarMetrics" class="form-select form-select-sm" multiple size="4"></select>
-                      <div class="form-text">Ctrl+clic: una o varias (p. ej. 2008, 2009, 2010, 2011).</div>
+                      <label class="form-label small">Barras que se dibujan</label>
+                      <select id="fBarMetrics" class="form-select form-select-sm d-none" multiple size="4"></select>
+                      <div class="ind-studio-checklist" data-multi-for="fBarMetrics"></div>
+                      <div class="form-text">Marque una o varias (p. ej. 2010 y 2020).</div>
                     </div>
                     <div class="col-md-6 d-none" data-studio-field="chart_metrics">
-                      <label class="form-label small">Categorías del eje X</label>
-                      <select id="fChartMetrics" class="form-select form-select-sm" multiple size="4"></select>
-                      <div class="form-text">Ctrl+clic: campos que serán las categorías (p. ej. electricidad, agua…).</div>
+                      <label class="form-label small">Categorías (eje horizontal)</label>
+                      <select id="fChartMetrics" class="form-select form-select-sm d-none" multiple size="4"></select>
+                      <div class="ind-studio-checklist" data-multi-for="fChartMetrics"></div>
+                      <div class="form-text">Marque las columnas que serán categorías (p. ej. electricidad, agua…).</div>
                     </div>
                     <div class="col-12 d-none" data-studio-field="y_series">
                       <label class="form-label small d-block">Series del eje Y (comparar)</label>
@@ -356,8 +392,18 @@
                 </div>
 
                 <div class="border rounded p-3 d-none" data-studio-field="bar_colors" id="indStudioColorsBlock" data-wizard-step="4">
-                  <div class="fw-semibold small mb-2">Colores de las barras</div>
-                  <p class="small text-muted mb-2">Opcional. Se aplican según el tema claro u oscuro del Atlas.</p>
+                  <div class="fw-semibold small mb-2">Colores</div>
+                  <div class="form-check">
+                    <input type="checkbox" class="form-check-input" id="fColorsUseTheme" checked />
+                    <label class="form-check-label small" for="fColorsUseTheme">Usar la paleta del Atlas (recomendado)</label>
+                  </div>
+                  <div class="form-text mb-2">Colores probados para tema claro y oscuro. Desmarque para personalizar.</div>
+                  <div id="indStudioColorsCustom" class="d-none">
+                  <div class="form-check mb-2">
+                    <input type="checkbox" class="form-check-input" id="fColorsManualDark" />
+                    <label class="form-check-label small" for="fColorsManualDark">Ajustar también los colores del tema oscuro a mano</label>
+                    <div class="form-text">Si no lo marca, el tema oscuro se calcula solo a partir del claro.</div>
+                  </div>
                   <div class="row g-2" data-studio-field="bar_colors_simple">
                     <div class="col-md-3">
                       <label class="form-label small">Barra (tema claro)</label>
@@ -367,17 +413,17 @@
                       <label class="form-label small">Destacada (tema claro)</label>
                       <input type="color" id="fColorBarHlClaro" class="form-control form-control-color form-control-sm" value="#0d8a8a" title="Municipio o entidad destacada" />
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-3 ind-studio-dark-color">
                       <label class="form-label small">Barra (tema oscuro)</label>
                       <input type="color" id="fColorBarOscuro" class="form-control form-control-color form-control-sm" value="#5b8def" />
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-3 ind-studio-dark-color">
                       <label class="form-label small">Destacada (tema oscuro)</label>
                       <input type="color" id="fColorBarHlOscuro" class="form-control form-control-color form-control-sm" value="#2dbdb5" />
                     </div>
                   </div>
                   <div class="d-none" data-studio-field="bar_colors_series">
-                    <p class="small text-muted mb-2">Un color por cada serie elegida en «Series / columnas de las barras» (tema claro y oscuro).</p>
+                    <p class="small text-muted mb-2">Un color por cada barra elegida arriba.</p>
                     <div id="indStudioSeriesColorsHost" class="row g-2"></div>
                   </div>
                   <div class="row g-2 d-none" data-studio-field="bar_colors_grouped">
@@ -394,24 +440,25 @@
                       <label class="form-label small">Municipio (claro)</label>
                       <input type="color" id="fColorMunClaro" class="form-control form-control-color form-control-sm" value="#4d535c" />
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-4 ind-studio-dark-color">
                       <label class="form-label small">Nacional (oscuro)</label>
                       <input type="color" id="fColorNatOscuro" class="form-control form-control-color form-control-sm" value="#2a6aaf" />
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-4 ind-studio-dark-color">
                       <label class="form-label small">Estatal (oscuro)</label>
                       <input type="color" id="fColorEstOscuro" class="form-control form-control-color form-control-sm" value="#2dbdb5" />
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-4 ind-studio-dark-color">
                       <label class="form-label small">Municipio (oscuro)</label>
                       <input type="color" id="fColorMunOscuro" class="form-control form-control-color form-control-sm" value="#9aa3ad" />
                     </div>
+                  </div>
                   </div>
                 </div>
 
                 <div class="border rounded p-3 d-none" data-wizard-step="5" style="border-color: rgba(245,158,11,0.35) !important">
                   <div class="d-flex align-items-center gap-2 mb-2">
-                    <span class="badge text-bg-warning">5. Metadatos</span>
+                    <span class="badge text-bg-warning">5. Ficha técnica</span>
                     <span class="small text-muted">Formato INEGI · botón «Metadatos» en el Atlas</span>
                   </div>
                   <div class="row g-2">
@@ -458,8 +505,9 @@
                       <input id="fMetaUltimaAct" class="form-control form-control-sm" placeholder="21/10/2024" />
                     </div>
                     <div class="col-12" data-meta-field="fuente">
-                      <label class="form-label small">Fuente</label>
+                      <label class="form-label small">Fuente (texto de la ficha)</label>
                       <textarea id="fMetaFuente" class="form-control form-control-sm" rows="2" placeholder="2020 Censos y Conteos de Población y Vivienda"></textarea>
+                      <div class="form-text">Texto libre para Metadatos. El vínculo SVTI se define en el paso 1 (Vigencia al nacer).</div>
                     </div>
                     <div class="col-12" data-meta-field="nota_general">
                       <label class="form-label small">Nota general</label>
@@ -487,26 +535,38 @@
                 <div class="border rounded p-3 d-none" data-wizard-step="6">
                   <div class="fw-semibold small mb-2">6. Revisar y publicar</div>
                   <p class="small text-muted mb-2">
-                    Publicar escribe la entrada del menú y la enlaza al indicador CORE (no crea ni modifica métricas).
-                    Los datos se cargan en Data Refresh Studio; luego recargue el Atlas.
+                    Publicar actualiza el menú del Atlas. Si algo no queda bien, puede volver a la versión anterior desde «Versiones anteriores».
                   </p>
                   <div id="indStudioReviewSummary" class="small ind-studio-review mb-3"></div>
                   <div id="indStudioLifecycleHint" class="small border rounded p-2 mb-3 ind-studio-hint-box">
                     <ol class="mb-0 ps-3">
-                      <li>Tener el <strong>indicador</strong> guardado en CORE (métricas).</li>
-                      <li><strong>Publicar</strong> esta vista en el menú.</li>
-                      <li>Abrir <a href="./data-refresh-studio.html" target="_blank" rel="noopener">Data Refresh Studio</a> → molde XLSX → cargar valores.</li>
-                      <li>Recargar el Atlas (Ctrl+F5) si «Visible» = Sí.</li>
+                      <li><strong>Publicar</strong> esta vista.</li>
+                      <li>Si el indicador aún no tiene valores: <a href="./data-refresh-studio.html" target="_blank" rel="noopener">Actualización de datos</a> → descargar plantilla de Excel → llenarla → cargarla.</li>
+                      <li>Recargar el Atlas (F5) para verlo, si «Visible» = Sí.</li>
                     </ol>
                   </div>
                   <div class="d-flex flex-wrap gap-2">
                     <button type="submit" class="btn btn-sm btn-primary">Publicar</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioCopyBtnReview">Copiar como nuevo</button>
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="indStudioPreviewBtn">Vista previa JSON</button>
-                    <a class="btn btn-sm btn-outline-success" href="./data-refresh-studio.html" target="_blank" rel="noopener">Ir a Refresh Studio</a>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioCopyBtnReview">Crear otro a partir de este</button>
+                    <a class="btn btn-sm btn-outline-success" href="./data-refresh-studio.html" target="_blank" rel="noopener">Ir a Actualización de datos</a>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="indStudioPreviewBtn" title="Respuesta técnica de la API (para soporte)">Datos técnicos</button>
                     <button type="button" class="btn btn-sm btn-outline-danger" id="indStudioDeleteBtn">Eliminar</button>
                   </div>
                   <pre id="indStudioPreview" class="small bg-dark text-light p-2 rounded d-none mt-2" style="max-height:240px;overflow:auto"></pre>
+                  <div class="mt-3">
+                    <div class="fw-semibold small mb-1">Historial de esta vista</div>
+                    <div id="indStudioViewHistory" class="small text-muted">Aún sin cambios registrados.</div>
+                  </div>
+                </div>
+
+                <div id="indStudioLivePreviewCard" class="border rounded px-3 py-2 d-none ind-studio-live-preview-card">
+                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="small">
+                      <span class="fw-semibold">Vista previa</span>
+                      <span id="indStudioLivePreviewStatus" class="text-muted ms-1">Así se verá en el Atlas, sin publicar.</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary" id="indStudioLivePreviewOpenBtn">Ver vista previa</button>
+                  </div>
                 </div>
 
                 <div id="indStudioFormError" class="small text-danger d-none"></div>

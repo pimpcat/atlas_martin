@@ -1,5 +1,5 @@
 /**
- * Backup Studio — ZIP dumps + config (+ MBTiles opcional).
+ * Backup Studio — ZIP con dumps AMIGO/Cartografía + config + plantillas (+ MBTiles opcional).
  */
 import {
   adminDownloadBlob,
@@ -57,6 +57,33 @@ function formatWhen(iso) {
   }
 }
 
+const COMPONENT_SHORT = {
+  core: "core",
+  impl: "instancia",
+  cartography: "cartografía",
+  legacy_atlas: "atlas legacy",
+  config: "config",
+  cartography_files: "plantillas",
+  mbtiles: "mbtiles",
+};
+const LEGACY_OPTION_COMPONENT = {
+  include_atlas: "impl",
+  include_cartography: "cartography",
+  include_config: "config",
+  include_mbtiles: "mbtiles",
+};
+
+function renderComponent(c) {
+  const id = `bkComp_${c.id}`;
+  const size = c.size_bytes != null ? ` <span class="text-muted">(${escapeHtml(fmtBytes(c.size_bytes))})</span>` : "";
+  const na = c.available ? "" : ` <span class="text-muted">— no disponible</span>`;
+  return `<div class="form-check mb-1">
+    <input class="form-check-input" type="checkbox" id="${id}" data-bk-component="${escapeHtml(c.id)}"
+      ${c.default && c.available ? "checked" : ""} ${c.available ? "" : "disabled"} />
+    <label class="form-check-label small" for="${id}">${escapeHtml(c.label)}${size}${na}</label>
+  </div>`;
+}
+
 async function loadMeta() {
   const { res, data } = await adminFetch("/api/admin/backups/meta");
   const hint = $("bkMetaHint");
@@ -64,28 +91,38 @@ async function loadMeta() {
     if (hint) hint.textContent = "No se pudo cargar meta.";
     return;
   }
-  const d = data.defaults || {};
-  if ($("bkAtlas")) $("bkAtlas").checked = d.include_atlas !== false;
-  if ($("bkCarto")) {
-    $("bkCarto").checked = !!d.include_cartography;
-    $("bkCarto").disabled = !data.cartography_configured;
+  const comps = Array.isArray(data.components) ? data.components : [];
+  const dbHost = $("bkDbComponents");
+  const fileHost = $("bkFileComponents");
+  const dbs = comps.filter((c) => c.group === "databases");
+  if (dbHost) {
+    dbHost.innerHTML = dbs.length
+      ? dbs.map(renderComponent).join("")
+      : `<p class="small text-danger mb-0">Ninguna base configurada en el servidor.</p>`;
   }
-  if ($("bkConfig")) $("bkConfig").checked = d.include_config !== false;
-  if ($("bkMbtiles")) {
-    $("bkMbtiles").checked = false;
-    if (!data.mbtiles_available) {
-      $("bkMbtiles").disabled = true;
-    }
+  if (fileHost) {
+    fileHost.innerHTML = comps.filter((c) => c.group === "files").map(renderComponent).join("");
   }
   if (hint) {
     _keepBackups = Number(data.keep) || 5;
     const parts = [
-      data.pg_dump_available ? "pg_dump OK" : "⚠ pg_dump no disponible en API",
+      data.pg_dump_available
+        ? data.pg_dump_version || "pg_dump OK"
+        : "⚠ pg_dump no disponible en API",
       `retención ${_keepBackups} (se borran los más viejos al crear)`,
-      data.mbtiles_available ? "MBTiles montado" : "MBTiles no montado",
-    ];
+      data.disk_free_bytes != null ? `libre en disco ${fmtBytes(data.disk_free_bytes)}` : null,
+    ].filter(Boolean);
     hint.textContent = parts.join(" · ");
   }
+}
+
+function backupComponents(b) {
+  if (Array.isArray(b.components)) return b.components;
+  const opts = b.options || {};
+  if (Array.isArray(opts.components)) return opts.components;
+  return Object.entries(LEGACY_OPTION_COMPONENT)
+    .filter(([key]) => opts[key])
+    .map(([, comp]) => comp);
 }
 
 async function loadList() {
@@ -103,15 +140,13 @@ async function loadList() {
   }
   host.innerHTML = items
     .map((b) => {
-      const opts = b.options || {};
-      const bits = [
-        opts.include_atlas ? "atlas" : null,
-        opts.include_cartography ? "carto" : null,
-        opts.include_config ? "config" : null,
-        opts.include_mbtiles ? "mbtiles" : null,
-      ]
-        .filter(Boolean)
+      const bits = backupComponents(b)
+        .map((c) => COMPONENT_SHORT[c] || c)
         .join(", ");
+      const dbNames = Array.isArray(b.databases)
+        ? b.databases.map((d) => d.name).filter(Boolean).join(", ")
+        : "";
+      const warnings = Array.isArray(b.warnings) ? b.warnings : [];
       const ready = b.status === "ready";
       const failed = b.status === "failed";
       return `<div class="border rounded p-2 mb-2 small">
@@ -123,7 +158,11 @@ async function loadList() {
             <div class="text-muted">${escapeHtml(formatWhen(b.created_at))} · ${escapeHtml(
         bits || "—"
       )} · ${escapeHtml(fmtBytes(b.size_bytes))}</div>
+            ${dbNames ? `<div class="text-muted">Bases: ${escapeHtml(dbNames)}</div>` : ""}
             <div>${escapeHtml(b.label || "")}</div>
+            ${warnings
+              .map((w) => `<div class="text-warning">⚠ ${escapeHtml(w)}</div>`)
+              .join("")}
             ${
               failed && b.error
                 ? `<div class="text-danger">${escapeHtml(b.error)}</div>`
@@ -240,13 +279,11 @@ async function pollActive() {
 }
 
 async function createBackup() {
-  const body = {
-    include_atlas: !!$("bkAtlas")?.checked,
-    include_cartography: !!$("bkCarto")?.checked,
-    include_config: !!$("bkConfig")?.checked,
-    include_mbtiles: !!$("bkMbtiles")?.checked,
-  };
-  if (!Object.values(body).some(Boolean)) {
+  const components = Array.from(
+    document.querySelectorAll("[data-bk-component]:checked:not(:disabled)")
+  ).map((el) => el.getAttribute("data-bk-component"));
+  const body = { components };
+  if (!components.length) {
     setMsg($("bkCreateMsg"), "Seleccione al menos un componente.", false);
     return;
   }

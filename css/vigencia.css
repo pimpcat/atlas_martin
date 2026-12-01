@@ -1,0 +1,431 @@
+/* Banner SVTI — compacto, no bloquea el mapa */
+.vigencia-banner {
+  background: #fff8e6;
+  border-bottom: 1px solid #e6d4a8;
+  color: #4a3b14;
+  font-size: 0.875rem;
+  z-index: 1040;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.vigencia-banner--loading:not([hidden]) {
+  opacity: 0.85;
+}
+
+.vigencia-banner--loading[hidden] {
+  /* Reserva espacio mínimo al cambiar de entidad (modo nacional) */
+  display: block !important;
+  visibility: hidden;
+  min-height: 2.6rem;
+  pointer-events: none;
+  border-bottom-color: transparent;
+  background: transparent;
+}
+
+.vigencia-banner__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.45rem 1rem;
+  max-width: 100%;
+  position: relative;
+  z-index: 3;
+  background: #fff8e6;
+}
+
+.vigencia-banner__text {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.vigencia-banner__title {
+  display: inline;
+  margin-right: 0.25rem;
+}
+
+.vigencia-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  position: relative;
+  z-index: 2;
+}
+
+.vigencia-banner__actions .btn {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.vigencia-banner__panel {
+  border-top: 1px solid #e6d4a8;
+  padding: 0.5rem 1rem 0.65rem;
+  background: #fffdf6;
+  /* Cabecera fija + cuerpo con scroll (sin sticky = sin texto fantasma) */
+  display: flex;
+  flex-direction: column;
+  max-height: min(14rem, 30vh);
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+}
+
+.vigencia-banner__hint {
+  flex: 0 0 auto;
+  margin-bottom: 0.4rem !important;
+}
+
+.vigencia-banner__grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #e6d4a8;
+  border-radius: 0.25rem;
+  overflow: hidden;
+  background: #fffdf6;
+  isolation: isolate;
+}
+
+.vigencia-banner__grid-head {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(7rem, 0.7fr) minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background-color: #f5edd8 !important;
+  background-image: none !important;
+  border-bottom: 1px solid #e6d4a8;
+  color: #4a3b14;
+  position: relative;
+  z-index: 2;
+  box-shadow: 0 1px 0 #f5edd8;
+}
+
+.vigencia-banner__grid-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  background: #fffdf6;
+  position: relative;
+  z-index: 1;
+}
+
+.vigencia-banner__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(7rem, 0.7fr) minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.8rem;
+  border-bottom: 1px solid #efe6cc;
+  background: #fffdf6;
+  align-items: center;
+}
+
+.vigencia-banner__row:last-child {
+  border-bottom: 0;
+}
+
+.vigencia-banner__row-name {
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+[data-theme="oscuro"] .vigencia-banner {
+  background: #3a3218;
+  border-bottom-color: #5c4e28;
+  color: #f3e7c3;
+}
+
+[data-theme="oscuro"] .vigencia-banner__close {
+  color: #f3e7c3;
+}
+
+[data-theme="oscuro"] .vigencia-banner__inner {
+  background: #3a3218;
+}
+
+[data-theme="oscuro"] .vigencia-banner__panel,
+[data-theme="oscuro"] .vigencia-banner__grid,
+[data-theme="oscuro"] .vigencia-banner__grid-body,
+[data-theme="oscuro"] .vigencia-banner__row {
+  background: #2e2814;
+}
+
+[data-theme="oscuro"] .vigencia-banner__grid-head {
+  background-color: #3a3218 !important;
+  border-bottom-color: #5c4e28;
+  color: #f3e7c3;
+  box-shadow: 0 1px 0 #3a3218;
+}
+
+[data-theme="oscuro"] .vigencia-banner__grid {
+  border-color: #5c4e28;
+}
+
+[data-theme="oscuro"] .vigencia-banner__row {
+  border-bottom-color: #5c4e28;
+}
+
+/* Badges admin vigencia */
+.vigencia-badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.25rem;
+  white-space: nowrap;
+}
+.vigencia-badge--current { background: #d1e7dd; color: #0f5132; }
+.vigencia-badge--upcoming { background: #cff4fc; color: #055160; }
+.vigencia-badge--review { background: #fff3cd; color: #664d03; }
+.vigencia-badge--missing { background: #f8d7da; color: #842029; }
+.vigencia-badge--new { background: #e2d9f3; color: #432874; }
+.vigencia-badge--unknown { background: #e2e3e5; color: #41464b; }
+
+.vg-consumers-summary {
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--bs-secondary-color, #6c757d);
+}
+
+.vg-consumers-details {
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.vg-consumers-details > summary {
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.vg-consumers-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.vg-consumers-details > summary::before {
+  content: "▸ ";
+  color: #94a3b8;
+}
+
+.vg-consumers-details[open] > summary::before {
+  content: "▾ ";
+}
+
+.vg-consumers {
+  max-height: 7.5rem;
+  overflow: auto;
+  margin: 0.35rem 0 0;
+  padding-left: 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+/* Studio: pestañas + scroll Fuentes */
+.vg-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+}
+
+.vg-tabs .btn.active {
+  font-weight: 600;
+}
+
+.vg-tab-panel[hidden] {
+  display: none !important;
+}
+
+/* Módulo embebido en Studio v2: scroll del panel completo (formularios no cortados) */
+.gs2-studio-vigencia {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 1.25rem;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.vg-tab-panel {
+  padding-bottom: 0.5rem;
+}
+
+.vg-sources-wrap {
+  display: flex;
+  flex-direction: column;
+  max-height: min(14rem, 28vh);
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+#vgActionForms {
+  margin-bottom: 0.25rem;
+}
+
+#vgActionForms .card-body {
+  padding-bottom: 1rem;
+}
+
+/* Fila Vincular: tipoc/producto/botón alineados; hint debajo del producto */
+.vg-link-row {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 9rem) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "type product btn"
+    ". hint .";
+  column-gap: 0.5rem;
+  row-gap: 0.1rem;
+  align-items: end;
+}
+
+.vg-link-row > :nth-child(1) {
+  grid-area: type;
+}
+
+.vg-link-row > :nth-child(2) {
+  grid-area: product;
+  min-width: 0;
+}
+
+.vg-link-row__btn {
+  grid-area: btn;
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 0;
+}
+
+.vg-link-row__btn .btn {
+  white-space: nowrap;
+}
+
+.vg-link-row__hint {
+  grid-area: hint;
+  margin-top: 0 !important;
+  margin-bottom: 0;
+}
+
+.vg-sources-head {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1.4fr 1.2fr 1.1fr 0.9fr 0.8fr 0.8fr 0.9fr auto;
+  gap: 0.35rem;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background-color: var(--bs-tertiary-bg, #f8f9fa) !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  position: relative;
+  z-index: 2;
+}
+
+.vg-sources-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  position: relative;
+  z-index: 1;
+}
+
+.vg-sources-scroll table {
+  margin-bottom: 0;
+}
+
+.vg-sources-scroll col.vg-col-fuente { width: 18%; }
+.vg-sources-scroll col.vg-col-estado { width: 16%; }
+.vg-sources-scroll col.vg-col-prod { width: 14%; }
+.vg-sources-scroll col.vg-col-ed { width: 11%; }
+.vg-sources-scroll col.vg-col-per { width: 10%; }
+.vg-sources-scroll col.vg-col-pub { width: 10%; }
+.vg-sources-scroll col.vg-col-next { width: 12%; }
+.vg-sources-scroll col.vg-col-act { width: 9%; }
+
+[data-theme="oscuro"] .vg-sources-head {
+  background-color: #2a3140 !important;
+  border-bottom-color: #3d4555;
+}
+
+.vg-source-row-active {
+  background-color: rgba(13, 110, 253, 0.08) !important;
+}
+
+#vgSourcesBody td {
+  vertical-align: top;
+}
+
+.vg-history-scroll {
+  max-height: min(11rem, 22vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.vg-admin-card .form-label {
+  margin-bottom: 0.15rem;
+}
+
+.vg-create-banner {
+  border-left-width: 0.35rem !important;
+}
+
+.vg-admin-form--new {
+  outline: 1px solid rgba(13, 110, 253, 0.25);
+  outline-offset: 0.35rem;
+  border-radius: 0.35rem;
+  padding: 0.15rem;
+}
+
+.vg-admin-form--edit {
+  outline: 1px solid rgba(108, 117, 125, 0.35);
+  outline-offset: 0.35rem;
+  border-radius: 0.35rem;
+  padding: 0.15rem;
+}
+
+@media (max-width: 767.98px) {
+  .vg-link-row {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "type"
+      "product"
+      "hint"
+      "btn";
+  }
+
+  .vg-link-row__btn .btn {
+    width: 100%;
+  }
+}
+
+.vg-nest-birth {
+  background: rgba(13, 110, 253, 0.04);
+  border-color: rgba(13, 110, 253, 0.28) !important;
+}
+
+.vg-nest-birth__create {
+  background: var(--bs-body-bg, #fff);
+}
+
+.vg-focus-pulse {
+  animation: vg-focus-pulse 1.2s ease-out 1;
+}
+
+@keyframes vg-focus-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(13, 110, 253, 0.45); }
+  100% { box-shadow: 0 0 0 0.5rem rgba(13, 110, 253, 0); }
+}

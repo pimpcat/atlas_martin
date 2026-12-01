@@ -257,15 +257,28 @@ function appendVisorLayerRow(container, def, getCveMun, getMunicipio, getStateWi
       def.setActive(false, null);
       return;
     }
-    def.setActive(cb.checked, stateWide ? null : cve || undefined);
-    notifyVisorLayerToggled();
-    if (cb.checked) {
-      trackEvent("CAPA_ACTIVADA", {
-        cve_ent: getActiveCveEnt(),
-        cve_mun: stateWide ? undefined : cve || undefined,
-        resourceType: "CAPA",
-        resourceKey: def.id,
+    // El checkbox ya cambió en el DOM; diferir MapLibre/leyenda para que el
+    // navegador pinte el palomeado antes del trabajo síncrono (~ensure + sync all).
+    const wantActive = cb.checked;
+    const cveArg = stateWide ? null : cve || undefined;
+    const runHeavy = () => {
+      def.setActive(wantActive, cveArg);
+      notifyVisorLayerToggled();
+      if (wantActive) {
+        trackEvent("CAPA_ACTIVADA", {
+          cve_ent: getActiveCveEnt(),
+          cve_mun: stateWide ? undefined : cve || undefined,
+          resourceType: "CAPA",
+          resourceKey: def.id,
+        });
+      }
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        setTimeout(runHeavy, 0);
       });
+    } else {
+      setTimeout(runHeavy, 0);
     }
   }
 

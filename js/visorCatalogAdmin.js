@@ -27,6 +27,12 @@ import {
   styleClassRowsHtml,
 } from "./visorCatalogAdminStyleClasses.js";
 import {
+  bindNestBirthUi,
+  confirmPublishWithoutNest,
+  hydrateNestBirthSelect,
+  nestBirthBlockHtml,
+} from "./vigenciaNestBirth.js";
+import {
   isBuiltinMapStylePreset,
   resolveBuiltinMapStyleHydration,
 } from "./visorBuiltinStyleDefaults.js";
@@ -450,6 +456,7 @@ const wizard = {
   tabular_columns: [],
   cluster_enabled: false,
   cluster_preset: "standard",
+  vigencia_source_key: "",
   /** Capas legacy con paint fijo en mapa: mostrar config real sin persistir style Studio. */
   system_symbology_readonly: false,
   catalog_style_preset: "",
@@ -671,6 +678,7 @@ async function renderStepById(stepId, body) {
       break;
     case WIZARD_STEP.REVIEW:
       renderStepReview(body);
+      void hydrateVigenciaSourceSelect();
       break;
     default:
       body.innerHTML = `<p class="small text-danger mb-0">Paso desconocido.</p>`;
@@ -691,6 +699,7 @@ function resetWizardForCreate() {
   wizard.style_field = "";
   wizard.default_color = "#94a3b8";
   wizard.style_classes = [];
+  wizard.vigencia_source_key = "";
   wizard.denue_codigo_act = [];
   wizard.denue_use_template = true;
   wizard.denue_preset_key = "";
@@ -1580,6 +1589,9 @@ function shpDiscoverNoteCell(item) {
   if (item.table_exists) {
     return '<td class="small visor-admin-shp-note visor-admin-shp-note--warn">Tabla ya existe</td>';
   }
+  if (item.dbf_damage?.damaged) {
+    return `<td class="small visor-admin-shp-note visor-admin-shp-note--bad" title="${escapeHtml(item.dbf_damage.message || "")}">Archivo con acentos dañados (�) — use el original</td>`;
+  }
   if (item.dbf_encoding_warning) {
     return `<td class="small visor-admin-shp-note visor-admin-shp-note--warn" title="${escapeHtml(item.dbf_encoding_warning)}">${escapeHtml(item.dbf_encoding_note || item.dbf_encoding || "OK")}</td>`;
   }
@@ -1604,8 +1616,11 @@ function renderShpBatchStatusRows(results) {
   return (results || [])
     .map((row) => {
       const ok = Boolean(row.ok);
+      const textBad = ok && row.text_quality && row.text_quality.ok === false;
       const detail = ok
-        ? `${row.feature_count ?? "?"} elem. · ${escapeHtml(row.geometry || "?")}${row.in_martin ? " · lista" : row.pending_martin ? " · preparando mapa" : ""}`
+        ? `${row.feature_count ?? "?"} elem. · ${escapeHtml(row.geometry || "?")}${row.in_martin ? " · lista" : row.pending_martin ? " · preparando mapa" : ""}${
+            textBad ? `<br><span class="text-danger">⚠ ${escapeHtml(row.text_quality.message || "Acentos dañados")}</span>` : ""
+          }`
         : escapeHtml(friendlyUserMessage(row.message || row.error, "Error"));
       return `<tr data-shp-id="${escapeHtml(row.id || "")}">
         <td class="small visor-admin-shp-batch__file">${escapeHtml(row.source_file || "")}</td>
@@ -2284,6 +2299,15 @@ function renderStepDetails(body) {
         <p class="form-text mb-0">Si lo deja vacío, se usa el id de la capa.</p>
       </div>
     </div>
+    <div class="mt-3" id="visorAdminVigenciaNestHost">
+      ${nestBirthBlockHtml({
+        selectId: "visorAdminVigenciaSource",
+        createBtnId: "visorAdminVigenciaNewBtn",
+        panelId: "visorAdminVigenciaNewPanel",
+        statusId: "visorAdminVigenciaNewStatus",
+        emptyLabel: "— Sin vincular / heredar de la tabla —",
+      })}
+    </div>
     </div>`;
   body.querySelector("#visorAdminLabel")?.addEventListener("input", (ev) => {
     ev.target.dataset.touched = "1";
@@ -2307,6 +2331,7 @@ function renderStepDetails(body) {
   void bindDataFilterStepUi(body);
   bindTilePublicationStepUi(body);
   bindKmlExportUi(body);
+  void hydrateVigenciaSourceSelect(body);
 }
 
 async function bindDataFilterStepUi(body) {
@@ -4283,6 +4308,19 @@ function renderStepReview(body) {
       <dt>Export cols</dt><dd>${escapeHtml(exp)}</dd>
       <dt>Exportación</dt><dd>${exports.length ? exports.join(", ") : "Ninguna"}${kmlLabelField ? ` · KML etiqueta: ${escapeHtml(kmlLabelField)}` : ""}</dd>
     </dl>
+    <div class="mb-2" id="visorAdminVigenciaNestHost">
+      ${nestBirthBlockHtml({
+        selectId: "visorAdminVigenciaSource",
+        createBtnId: "visorAdminVigenciaNewBtn",
+        panelId: "visorAdminVigenciaNewPanel",
+        statusId: "visorAdminVigenciaNewStatus",
+        emptyLabel: "— Sin vincular / heredar de la tabla —",
+      })}
+      <p class="form-text mb-0 mt-1">
+        Si la tabla ya pertenece a DENUE o Marco, se hereda sola al publicar.
+        Puede ajustar el vínculo aquí antes de confirmar.
+      </p>
+    </div>
     ${!labelsOn && !searchOn ? `<p class="small text-muted mb-2">Etiquetas y búsqueda quedaron desactivadas (opcional). Puede volver al paso 5 antes de publicar si las necesita.</p>` : ""}
     ${renderIndexHintsShell()}
     <div id="visorAdminStatus" class="small mt-2 text-danger" hidden></div>
@@ -4299,7 +4337,59 @@ function renderStepReview(body) {
   void refreshIndexHintsPanel();
 }
 
+/** @param {ParentNode|null} [root] */
+async function hydrateVigenciaSourceSelect(root) {
+  const scope = root || document;
+  const host = scope.querySelector?.("#visorAdminVigenciaNestHost") || document.getElementById("visorAdminVigenciaNestHost");
+  const sel =
+    scope.querySelector?.("#visorAdminVigenciaSource") ||
+    document.getElementById("visorAdminVigenciaSource");
+  if (!sel) return;
+  if (host && !host.dataset.vgNestBound) {
+    host.dataset.vgNestBound = "1";
+    bindNestBirthUi({
+      root: host,
+      selectId: "visorAdminVigenciaSource",
+      createBtnId: "visorAdminVigenciaNewBtn",
+      panelId: "visorAdminVigenciaNewPanel",
+      onLinked: (key) => {
+        wizard.vigencia_source_key = key || "";
+      },
+    });
+  }
+  const layerId =
+    wizard.mode === "edit"
+      ? wizard.editingLayerId
+      : document.getElementById("visorAdminLayerId")?.value?.trim() ||
+        layerIdFromTable(wizard.table);
+  let preferred = wizard.vigencia_source_key || "";
+  try {
+    const params = new URLSearchParams();
+    if (wizard.table) params.set("target_table", wizard.table);
+    if (layerId) params.set("layer_id", layerId);
+    const reqRes = params.toString()
+      ? await adminFetch(`/api/admin/vigencia/requirement?${params}`)
+      : { res: null, data: null };
+    if (!preferred && reqRes?.data?.source?.source_key) {
+      preferred = reqRes.data.source.source_key;
+    }
+    await hydrateNestBirthSelect(
+      sel,
+      preferred,
+      "— Sin vincular / heredar de la tabla —"
+    );
+    sel.onchange = () => {
+      wizard.vigencia_source_key = sel.value || "";
+    };
+    wizard.vigencia_source_key = sel.value || "";
+  } catch {
+    /* SVTI opcional */
+  }
+}
+
 function readStepFields() {
+  const vSel = document.getElementById("visorAdminVigenciaSource");
+  if (vSel) wizard.vigencia_source_key = vSel.value || "";
   wizard.label = document.getElementById("visorAdminLabel")?.value?.trim() || wizard.label;
   wizard.group_id = document.getElementById("visorAdminGroup")?.value || wizard.group_id;
   wizard.geometry = document.getElementById("visorAdminGeometry")?.value || wizard.geometry;
@@ -4425,9 +4515,14 @@ function buildPayload() {
   const exportFormats = [];
   if (wizard.export_kml) exportFormats.push("kml");
   if (wizard.export_shp) exportFormats.push("shp");
+  const colsLower = (wizard.table_columns || []).map((c) => String(c).toLowerCase());
+  const hasCvegeo = colsLower.includes("cvegeo");
   const data = {
     table: wizard.table,
     mun_filter: wizard.mun_scope === "estatal" ? false : "cve_mun",
+    // Sin cvegeo (solo cve_ent/cve_mun): no pedir OR t.cvegeo — tumba el análisis espacial.
+    mun_filter_cvegeo:
+      wizard.mun_scope === "estatal" ? false : hasCvegeo,
   };
   if (wizard.data_filter_enabled && wizard.data_filter_field && wizard.data_filter_values.length) {
     data.filter = {
@@ -4608,6 +4703,10 @@ function buildPayload() {
       };
     }
   }
+  const vSel = document.getElementById("visorAdminVigenciaSource");
+  if (vSel) wizard.vigencia_source_key = vSel.value || "";
+  const vsk = (wizard.vigencia_source_key || "").trim();
+  if (vsk) payload.vigencia_source_key = vsk;
   return payload;
 }
 
@@ -4667,6 +4766,18 @@ async function saveLayer() {
       `Advertencia: columnas de etiqueta no listadas en la tabla (pueden faltar en Martin):\n${missingLabelCols.join(", ")}\n\n¿Publicar de todos modos?`,
     );
     if (!ok) return;
+  }
+  const vskPublish = String(payload.vigencia_source_key || wizard.vigencia_source_key || "").trim();
+  if (!vskPublish && !isEdit) {
+    if (!confirmPublishWithoutNest("layer")) {
+      // Volver al paso Capa donde está el anidado al nacer.
+      const steps = wizardSteps();
+      const layerIdx = steps.findIndex((s) => s.id === WIZARD_STEP.LAYER);
+      if (layerIdx >= 0) wizard.step = layerIdx;
+      await renderWizardStep();
+      document.getElementById("visorAdminVigenciaSource")?.focus();
+      return;
+    }
   }
   const url = isEdit
     ? `/api/visor/admin/layers/${encodeURIComponent(wizard.editingLayerId)}`
@@ -4817,6 +4928,7 @@ async function openEditWizard(layerId) {
     wizard.style_tab = defaultStyleTabForPreset(wizard.style_preset);
     applyBuiltinMapStyleHydration(layerId, data);
     wizard.maxStepReached = wizardMaxStep();
+    wizard.vigencia_source_key = data.vigencia_source_key || "";
     const denue = data.denue || {};
     wizard.denue_codigo_act = [...(denue.codigo_act || [])];
     wizard.denue_use_template = denue.use_template !== false;

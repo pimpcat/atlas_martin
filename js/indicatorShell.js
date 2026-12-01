@@ -12,6 +12,12 @@ import {
   openIndicatorCompare,
 } from "./comparisonView.js";
 import { openCompareInAnalitica } from "./analiticaCompareNav.js";
+import {
+  adminFetch,
+  isVisorAdminLoggedIn,
+  isVisorAdminUiAllowed,
+  verifyAdminSession,
+} from "./visorAdminAuth.js";
 
 const SHELL_IDS_KEEP = new Set([
   "dashboardHome",
@@ -147,9 +153,14 @@ function metaNotasBlock(notas) {
   return block;
 }
 
+/** @type {boolean} */
+let _metaEditing = false;
+
 function renderMetadataPanel(ind) {
   const { metaBtn, metaPanel, metaTitle, metaBody } = shellEls();
   if (!metaBtn || !metaPanel || !metaBody) return;
+  _metaEditing = false;
+  metaPanel.classList.remove("is-editing");
   const md = normalizeMetadata(ind);
   if (!md.enabled) {
     metaBtn.classList.add("d-none");
@@ -170,6 +181,158 @@ function renderMetadataPanel(ind) {
     dl.append(metaNotasBlock(md.notas));
   }
   metaBody.append(dl);
+
+  if (isVisorAdminUiAllowed()) {
+    const foot = document.createElement("div");
+    foot.className = "indicator-meta-admin";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm indicator-meta-edit-btn";
+    btn.textContent = "Editar ficha";
+    btn.title = "Solo visible con sesión de administrador";
+    btn.addEventListener("click", () => renderMetadataEditor(ind));
+    foot.append(btn);
+    metaBody.append(foot);
+  }
+}
+
+const META_LONG_FIELDS = new Set(["fuente", "nota_general"]);
+
+function metaEditorNotaRow(nota = { periodo: "", texto: "" }) {
+  const row = document.createElement("div");
+  row.className = "indicator-meta-edit-nota";
+  const periodo = document.createElement("input");
+  periodo.type = "text";
+  periodo.className = "form-control form-control-sm";
+  periodo.placeholder = "Periodo";
+  periodo.maxLength = 60;
+  periodo.value = nota.periodo || "";
+  periodo.dataset.role = "periodo";
+  const texto = document.createElement("textarea");
+  texto.className = "form-control form-control-sm";
+  texto.rows = 2;
+  texto.placeholder = "Texto de la nota";
+  texto.value = nota.texto || "";
+  texto.dataset.role = "texto";
+  const del = document.createElement("button");
+  del.type = "button";
+  del.className = "btn btn-sm btn-outline-secondary";
+  del.textContent = "×";
+  del.title = "Quitar nota";
+  del.setAttribute("aria-label", "Quitar nota");
+  del.addEventListener("click", () => row.remove());
+  row.append(periodo, texto, del);
+  return row;
+}
+
+function renderMetadataEditor(ind) {
+  const { metaPanel, metaBody } = shellEls();
+  if (!metaPanel || !metaBody) return;
+  _metaEditing = true;
+  metaPanel.classList.add("is-editing");
+  const m = ind?.metadata || {};
+  const md = normalizeMetadata(ind);
+  md.unidad_medida = (m.unidad_medida || ind?.unit || "").trim();
+
+  metaBody.innerHTML = "";
+  const form = document.createElement("form");
+  form.className = "indicator-meta-edit";
+  form.noValidate = true;
+
+  META_FIELDS.forEach(({ key, label }) => {
+    const id = `indMetaEdit_${key}`;
+    const wrap = document.createElement("div");
+    wrap.className = "indicator-meta-edit-field";
+    const lab = document.createElement("label");
+    lab.className = "indicator-meta-dt";
+    lab.htmlFor = id;
+    lab.textContent = label;
+    const input = META_LONG_FIELDS.has(key)
+      ? Object.assign(document.createElement("textarea"), { rows: 3 })
+      : Object.assign(document.createElement("input"), { type: "text" });
+    input.id = id;
+    input.name = key;
+    input.className = "form-control form-control-sm";
+    input.value = md[key] || "";
+    wrap.append(lab, input);
+    form.append(wrap);
+  });
+
+  const notasWrap = document.createElement("div");
+  notasWrap.className = "indicator-meta-edit-field";
+  const notasLab = document.createElement("div");
+  notasLab.className = "indicator-meta-dt";
+  notasLab.textContent = "Notas";
+  const notasList = document.createElement("div");
+  notasList.className = "indicator-meta-edit-notas";
+  md.notas.forEach((n) => notasList.append(metaEditorNotaRow(n)));
+  const addNota = document.createElement("button");
+  addNota.type = "button";
+  addNota.className = "btn btn-sm btn-link p-0 indicator-meta-add-nota";
+  addNota.textContent = "+ Agregar nota";
+  addNota.addEventListener("click", () => {
+    const row = metaEditorNotaRow();
+    notasList.append(row);
+    row.querySelector("input")?.focus();
+  });
+  notasWrap.append(notasLab, notasList, addNota);
+  form.append(notasWrap);
+
+  const status = document.createElement("div");
+  status.className = "indicator-meta-edit-status small";
+  status.setAttribute("role", "status");
+
+  const actions = document.createElement("div");
+  actions.className = "indicator-meta-admin";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "btn btn-sm btn-outline-secondary";
+  cancel.textContent = "Cancelar";
+  cancel.addEventListener("click", () => renderMetadataPanel(ind));
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "btn btn-sm indicator-meta-edit-btn";
+  save.textContent = "Guardar";
+  actions.append(cancel, save);
+  form.append(status, actions);
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const patch = {};
+    META_FIELDS.forEach(({ key }) => {
+      patch[key] = String(form.elements.namedItem(key)?.value || "").trim();
+    });
+    patch.notas = [...notasList.querySelectorAll(".indicator-meta-edit-nota")]
+      .map((row) => ({
+        periodo: row.querySelector("[data-role='periodo']").value.trim(),
+        texto: row.querySelector("[data-role='texto']").value.trim(),
+      }))
+      .filter((n) => n.texto);
+    save.disabled = true;
+    cancel.disabled = true;
+    status.className = "indicator-meta-edit-status small";
+    status.textContent = "Guardando…";
+    const { res, data, networkError } = await adminFetch(
+      `/api/indicators/admin/indicators/${encodeURIComponent(ind.id)}/metadata`,
+      { method: "PATCH", body: JSON.stringify({ metadata: patch }) }
+    );
+    if (res?.ok) {
+      ind.metadata = { ...(ind.metadata || {}), ...(data?.metadata || patch) };
+      delete ind.metadata.notes;
+      renderMetadataPanel(ind);
+      return;
+    }
+    save.disabled = false;
+    cancel.disabled = false;
+    status.classList.add("is-error");
+    if (networkError) status.textContent = "No se pudo contactar al servidor.";
+    else if (res?.status === 401 || res?.status === 403)
+      status.textContent = "Sesión vencida o sin permiso. Inicie sesión de nuevo en GroSIG Studio.";
+    else status.textContent = data?.detail?.message || `No se pudo guardar (HTTP ${res?.status}).`;
+  });
+
+  metaBody.append(form);
+  form.querySelector("input, textarea")?.focus();
 }
 
 function openMetadataPanel() {
@@ -178,6 +341,15 @@ function openMetadataPanel() {
   metaPanel.classList.remove("d-none");
   metaPanel.removeAttribute("hidden");
   metaBtn?.classList.add("is-open");
+  if (isVisorAdminLoggedIn() && !isVisorAdminUiAllowed()) {
+    void verifyAdminSession({ failClosed: true });
+  }
+}
+
+function rerenderMetadataIfIdle() {
+  if (_metaEditing || !_currentIndicatorId) return;
+  const ind = getIndicatorById(_currentIndicatorId);
+  if (ind) renderMetadataPanel(ind);
 }
 
 function closeMetadataPanel() {
@@ -186,6 +358,10 @@ function closeMetadataPanel() {
   metaPanel.classList.add("d-none");
   metaPanel.setAttribute("hidden", "");
   metaBtn?.classList.remove("is-open");
+  if (_metaEditing) {
+    _metaEditing = false;
+    rerenderMetadataIfIdle();
+  }
 }
 
 function toggleMetadataPanel() {
@@ -209,8 +385,15 @@ function bindMetadataUi() {
     closeMetadataPanel();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeMetadataPanel();
+    if (e.key !== "Escape") return;
+    if (_metaEditing) {
+      _metaEditing = false;
+      rerenderMetadataIfIdle();
+      return;
+    }
+    closeMetadataPanel();
   });
+  document.addEventListener("atlasgro-visor-admin-auth-change", rerenderMetadataIfIdle);
 }
 
 /**
@@ -222,6 +405,7 @@ export function setIndicatorShellLayout(active) {
 
   document.querySelectorAll("[id^='dashboard']").forEach((el) => {
     if (SHELL_IDS_KEEP.has(el.id)) return;
+    if (el.contains(document.activeElement)) document.activeElement.blur();
     el.classList.add("d-none");
     el.setAttribute("aria-hidden", "true");
   });
@@ -250,6 +434,7 @@ export function setIndicatorShellLayout(active) {
     );
   } else {
     closeMetadataPanel();
+    if (root.contains(document.activeElement)) document.activeElement.blur();
     root.classList.add("d-none");
     root.setAttribute("aria-hidden", "true");
     main.classList.remove("indicator-shell-mode");

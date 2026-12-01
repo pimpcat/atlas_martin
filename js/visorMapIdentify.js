@@ -188,7 +188,7 @@ function showIdentifyPanel(html) {
   _panel.hidden = false;
 }
 
-function applyIdentifyHighlight() {
+function applyIdentifyHighlight(opts = {}) {
   const map = _mapRef || getLeafletMap();
   if (!map || !_lastFeature) return;
 
@@ -206,7 +206,11 @@ function applyIdentifyHighlight() {
       };
       if (full.geometry) _lastGeomIsFull = true;
     },
-    { allowFeatureGeom: _lastGeomIsFull },
+    {
+      // En «Acercar» pintar ya (aunque sea geom de tesela); PostGIS sustituye al llegar.
+      allowFeatureGeom: Boolean(_lastGeomIsFull || opts.forceGeom),
+      provisionalGeom: Boolean(opts.forceGeom),
+    },
   );
 }
 
@@ -217,9 +221,28 @@ function zoomToLastFeature() {
   const feature = _lastFeature;
   const lngLat = _lastLngLat;
 
-  applyIdentifyHighlight();
+  // Capas + cyan de inmediato (no esperar tiles INEGI ni PostGIS).
+  warmIdentifyHighlightLayers(map);
+  applyIdentifyHighlight({ forceGeom: true });
+  raiseIdentifyHighlightLayers(map);
 
   const refocusHighlight = () => raiseIdentifyHighlightLayers(map);
+  // Durante el vuelo / carga de teselas INEGI, re-elevar cada frame para no quedar bajo temáticas.
+  const onRender = () => {
+    if (!isIdentifyHighlightVisible(map)) return;
+    raiseIdentifyHighlightLayers(map);
+  };
+  const armRaiseDuringMotion = () => {
+    map.off("render", onRender);
+    map.on("render", onRender);
+    map.once("moveend", () => {
+      map.off("render", onRender);
+      refocusHighlight();
+      // Por si PostGIS del polígono llega justo tras el zoom.
+      setTimeout(refocusHighlight, 120);
+      setTimeout(refocusHighlight, 500);
+    });
+  };
 
   if (feature?.geometry) {
     const type = feature.geometry.type;
@@ -231,7 +254,7 @@ function zoomToLastFeature() {
         speed: 1.2,
         essential: true,
       });
-      map.once("moveend", refocusHighlight);
+      armRaiseDuringMotion();
       return;
     }
     if (type === "MultiPoint" && feature.geometry.coordinates?.length) {
@@ -242,11 +265,11 @@ function zoomToLastFeature() {
         speed: 1.2,
         essential: true,
       });
-      map.once("moveend", refocusHighlight);
+      armRaiseDuringMotion();
       return;
     }
     if (fitMapToFeatures(map, [feature], { padding: 56, maxZoom: 18, duration: 900, animate: true })) {
-      map.once("moveend", refocusHighlight);
+      armRaiseDuringMotion();
       return;
     }
   }
@@ -258,7 +281,7 @@ function zoomToLastFeature() {
       speed: 1.2,
       essential: true,
     });
-    map.once("moveend", refocusHighlight);
+    armRaiseDuringMotion();
   }
 }
 

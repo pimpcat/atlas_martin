@@ -26,8 +26,26 @@ import {
   syncMetricsFromDom,
   validateCoreContractStep,
 } from "./indicatorsStudioCoreContract.js";
+import {
+  bindNestBirthUi,
+  confirmPublishWithoutNest,
+  hydrateNestBirthSelect,
+  nestBirthBlockHtml,
+} from "./vigenciaNestBirth.js";
 
 const $ = (id) => document.getElementById(id);
+
+/** Nombre libre → clave interna válida (minúsculas, números y _). */
+function slugifyClave(text, maxLen = 48) {
+  let s = String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (s && !/^[a-z]/.test(s)) s = `v_${s}`;
+  return s.slice(0, maxLen).replace(/_+$/g, "");
+}
 
 let _meta = null;
 let _catalog = null;
@@ -40,6 +58,11 @@ let _workspace = "core";
 let _editingCoreClave = null;
 /** @type {any} */
 let _pickedCoreBundle = null;
+/** @type {Map<string, {enabled:boolean, has_data:boolean, rows:number, error:string|null}>} */
+let _statusById = new Map();
+let _coreLinks = new Set();
+let _previewTimer = 0;
+let _previewSeq = 0;
 
 function publicationCoreKey(ind) {
   if (!ind || typeof ind !== "object") return "";
@@ -135,11 +158,11 @@ function coreFormIds() {
 const PRESET_FORM = {
   horizontal_bars: {
     fields: ["sort_by", "bar_metrics", "ranking", "ranking_size", "bar_colors", "bar_colors_series"],
-    hint: "Barras horizontales por municipio. Elija N series (años) y el tamaño top/bottom del ranking.",
+    hint: "Barras por municipio. Marque qué valores se dibujan (p. ej. varios años) y cuántos municipios ver arriba y abajo.",
   },
   ranking_dual_bars: {
     fields: ["sort_by", "bar_metrics", "ranking", "ranking_size", "bar_colors", "bar_colors_series"],
-    hint: "Igual que barras horizontales (alias). N series + ranking municipal configurable.",
+    hint: "Barras por municipio. Marque qué valores se dibujan (p. ej. varios años) y cuántos municipios ver arriba y abajo.",
   },
   ranking_with_rates_table: {
     fields: ["sort_by", "bar_metrics", "ranking_size", "bar_colors", "bar_colors_simple"],
@@ -155,11 +178,11 @@ const PRESET_FORM = {
   },
   vertical_bars: {
     fields: ["chart_metrics", "y_series", "bar_colors", "bar_colors_grouped"],
-    hint: "Eje X = categorías. Eje Y = país, estado y/o municipio (marque los que quiera).",
+    hint: "Abajo, las categorías que marque; cada una con barras del país, el estado y/o el municipio.",
   },
   chartjs_grouped_bars: {
     fields: ["chart_metrics", "y_series", "bar_colors", "bar_colors_grouped"],
-    hint: "Igual que barras verticales (alias).",
+    hint: "Abajo, las categorías que marque; cada una con barras del país, el estado y/o el municipio.",
   },
   analfabetismo_composite: {
     fields: ["sort_by", "ranking_size", "bar_colors", "bar_colors_simple"],
@@ -168,12 +191,59 @@ const PRESET_FORM = {
 };
 
 const PROFILE_LABELS = {
-  ranking_municipal: "Solo ranking de municipios",
-  ranking_with_national_state: "Ranking + fila nacional y estatal",
-  ranking_with_states: "Barras por entidad + ranking municipal",
-  ranking_entity_only: "Ranking con fila de la entidad",
-  national_state_municipio: "Comparar nacional, estatal y municipio",
+  ranking_municipal: "Solo municipios",
+  ranking_with_national_state: "Municipios + filas del país y del estado",
+  ranking_with_states: "Estados del país + municipios",
+  ranking_entity_only: "Municipios + fila del estado",
+  national_state_municipio: "País, estado y municipio",
 };
+
+/** Galería de tipos de gráfica: una tarjeta por familia; los alias se conservan si ya estaban. */
+const PRESET_GALLERY = [
+  {
+    key: "horizontal",
+    ids: ["horizontal_bars", "ranking_dual_bars"],
+    title: "Barras horizontales",
+    ideal: "Comparar municipios en uno o varios años.",
+    svg: '<rect x="4" y="6" width="40" height="5" rx="1"/><rect x="4" y="15" width="30" height="5" rx="1"/><rect x="4" y="24" width="22" height="5" rx="1" class="hl"/><rect x="4" y="33" width="14" height="5" rx="1"/>',
+  },
+  {
+    key: "rates",
+    ids: ["ranking_with_rates_table"],
+    title: "Barras + tabla",
+    ideal: "Un valor principal con columnas de detalle al lado.",
+    svg: '<rect x="4" y="6" width="22" height="5" rx="1"/><rect x="4" y="15" width="16" height="5" rx="1" class="hl"/><rect x="4" y="24" width="10" height="5" rx="1"/><rect x="32" y="6" width="24" height="3" class="t"/><rect x="32" y="15" width="24" height="3" class="t"/><rect x="32" y="24" width="24" height="3" class="t"/><rect x="32" y="33" width="24" height="3" class="t"/>',
+  },
+  {
+    key: "entity",
+    ids: ["entity_bars_municipal_table"],
+    title: "Estados + municipios",
+    ideal: "Ver el estado frente al país y el ranking de municipios.",
+    svg: '<rect x="4" y="5" width="20" height="3" rx="1"/><rect x="4" y="11" width="16" height="3" rx="1"/><rect x="4" y="17" width="24" height="3" rx="1" class="hl"/><rect x="4" y="23" width="12" height="3" rx="1"/><rect x="4" y="29" width="18" height="3" rx="1"/><rect x="34" y="6" width="22" height="3" class="t"/><rect x="34" y="14" width="22" height="3" class="t"/><rect x="34" y="22" width="22" height="3" class="t"/><rect x="34" y="30" width="22" height="3" class="t"/>',
+  },
+  {
+    key: "table",
+    ids: ["multi_column_table"],
+    title: "Tabla de varias columnas",
+    ideal: "Muchos valores por municipio, sin gráfica.",
+    svg: '<rect x="4" y="5" width="52" height="5" class="hl"/><rect x="4" y="13" width="52" height="3" class="t"/><rect x="4" y="19" width="52" height="3" class="t"/><rect x="4" y="25" width="52" height="3" class="t"/><rect x="4" y="31" width="52" height="3" class="t"/><rect x="22" y="5" width="1" height="30"/><rect x="39" y="5" width="1" height="30"/>',
+  },
+  {
+    key: "vertical",
+    ids: ["vertical_bars", "chartjs_grouped_bars"],
+    title: "Barras verticales",
+    ideal: "Comparar país, estado y municipio en varias categorías.",
+    svg: '<rect x="6" y="18" width="5" height="20"/><rect x="12" y="10" width="5" height="28" class="hl"/><rect x="18" y="22" width="5" height="16" class="t"/><rect x="30" y="14" width="5" height="24"/><rect x="36" y="6" width="5" height="32" class="hl"/><rect x="42" y="20" width="5" height="18" class="t"/>',
+  },
+  {
+    key: "special",
+    ids: ["analfabetismo_composite"],
+    title: "Vista especial",
+    ideal: "Diseño a medida de un indicador existente.",
+    onlyIfCurrent: true,
+    svg: '<rect x="4" y="6" width="24" height="14" rx="2"/><rect x="32" y="6" width="24" height="14" rx="2" class="hl"/><rect x="4" y="24" width="52" height="12" rx="2" class="t"/>',
+  },
+];
 
 function applyPresetFormVisibility() {
   const preset = $("fPreset")?.value || "multi_column_table";
@@ -189,12 +259,110 @@ function applyPresetFormVisibility() {
   if (hint) hint.textContent = conf.hint || "Elija el diseño visual.";
   refreshFieldKeySelects(true);
   renderSeriesColorPickers();
+  renderPresetGallery();
+  syncProfileForPreset();
   if (wizardNav.getStep() === 4) {
     document.querySelectorAll('[data-wizard-step="4"]').forEach((panel) => {
       if (panel.getAttribute("data-studio-field") === "bar_colors") return;
       panel.classList.remove("d-none");
     });
   }
+}
+
+function allowedProfilesFor(template) {
+  const p = (_meta?.presets || []).find((x) => x.id === template);
+  return Array.isArray(p?.response_profiles) ? p.response_profiles : [];
+}
+
+function renderPresetGallery() {
+  const host = $("indStudioPresetGallery");
+  const sel = $("fPreset");
+  if (!host || !sel) return;
+  const current = sel.value;
+  const available = new Set([...sel.options].map((o) => o.value));
+  host.innerHTML = "";
+  for (const fam of PRESET_GALLERY) {
+    const ids = fam.ids.filter((id) => available.has(id));
+    if (!ids.length) continue;
+    const isCurrent = ids.includes(current);
+    if (fam.onlyIfCurrent && !isCurrent) continue;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `ind-studio-gallery__card${isCurrent ? " is-active" : ""}`;
+    btn.setAttribute("role", "radio");
+    btn.setAttribute("aria-checked", isCurrent ? "true" : "false");
+    btn.dataset.family = fam.key;
+    btn.innerHTML = `<svg viewBox="0 0 60 42" class="ind-studio-gallery__svg" aria-hidden="true">${fam.svg}</svg>
+      <span class="ind-studio-gallery__title">${escapeHtml(fam.title)}</span>
+      <span class="ind-studio-gallery__ideal">${escapeHtml(fam.ideal)}</span>`;
+    btn.addEventListener("click", () => {
+      if (ids.includes(sel.value)) return;
+      sel.value = ids[0];
+      sel.dispatchEvent(new Event("change"));
+    });
+    host.append(btn);
+  }
+}
+
+/** El perfil de datos se deduce de la gráfica; solo se pregunta si hay más de una opción. */
+function syncProfileForPreset() {
+  const profSel = $("fProfile");
+  if (!profSel) return;
+  const template = $("fPreset")?.value || "";
+  const known = new Set([...profSel.options].map((o) => o.value));
+  const allowed = allowedProfilesFor(template).filter((p) => known.has(p));
+  if (allowed.length && !allowed.includes(profSel.value)) profSel.value = allowed[0];
+  const host = $("indStudioProfileChoice");
+  if (!host) return;
+  if (allowed.length <= 1) {
+    host.innerHTML = "";
+    return;
+  }
+  host.innerHTML = `<label class="form-label small mb-1 d-block">¿Qué filas incluye?</label>
+    <div class="d-flex flex-wrap gap-3">${allowed
+      .map(
+        (p) => `<label class="form-check-label small"><input type="radio" class="form-check-input me-1"
+          name="indStudioProfileRadio" value="${escapeHtml(p)}" ${p === profSel.value ? "checked" : ""} />
+          ${escapeHtml(PROFILE_LABELS[p] || p)}</label>`
+      )
+      .join("")}</div>`;
+  host.querySelectorAll('input[name="indStudioProfileRadio"]').forEach((radio) => {
+    radio.addEventListener("change", () => {
+      if (!radio.checked) return;
+      profSel.value = radio.value;
+      scheduleLivePreview();
+    });
+  });
+}
+
+/** Casillas visibles que reflejan los <select multiple> ocultos (evita Ctrl+clic). */
+function renderMultiChecklists() {
+  const fields = parseFieldsText($("fFields")?.value || "");
+  const labelOf = (k) => fields.find((f) => f.key === k)?.label || k;
+  document.querySelectorAll(".ind-studio-checklist[data-multi-for]").forEach((host) => {
+    const sel = $(host.getAttribute("data-multi-for"));
+    if (!sel) return;
+    host.innerHTML = "";
+    const opts = [...sel.options];
+    if (!opts.length) {
+      host.innerHTML = '<span class="small text-muted">Primero agregue columnas en el paso 3.</span>';
+      return;
+    }
+    opts.forEach((opt) => {
+      const lab = document.createElement("label");
+      lab.className = "form-check-label small ind-studio-checklist__item";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "form-check-input me-1";
+      cb.checked = opt.selected;
+      cb.addEventListener("change", () => {
+        opt.selected = cb.checked;
+        sel.dispatchEvent(new Event("change"));
+      });
+      lab.append(cb, document.createTextNode(labelOf(opt.value)));
+      host.append(lab);
+    });
+  });
 }
 
 function onEnterWizardStep(step) {
@@ -211,11 +379,18 @@ function onEnterWizardStep(step) {
     applyPresetFormVisibility();
     ensurePresetMetricDefaults();
   }
-  if (step === 6) renderReviewSummary();
+  if (step === 6) {
+    renderReviewSummary();
+    void loadViewHistory();
+  }
   if (step === 3) {
     syncFieldsTextareaFromEditor();
     renderFieldsEditor(parseFieldsText($("fFields")?.value || ""));
   }
+  const showPreview = step >= 3;
+  $("indStudioLivePreviewCard")?.classList.toggle("d-none", !showPreview);
+  if (showPreview) void ensurePreviewMunicipios();
+  if (step === 4 || step === 6) scheduleLivePreview(50);
 }
 
 function renderWizardChrome() {
@@ -318,11 +493,14 @@ function compareAdvancedReviewHtml() {
 function validateWizardStep(step) {
   if (step === 1) {
     const id = $("fId")?.value?.trim() || "";
+    if (!($("fLabel")?.value || "").trim()) return "Escriba el nombre que verá el usuario en el menú.";
     if (!_editingId && !/^[a-z][a-z0-9_]*$/.test(id)) {
-      return "Indique un identificador válido (minúsculas, números y _).";
+      return "La clave interna solo admite minúsculas, números y _ (y debe empezar con letra).";
     }
-    if (!($("fLabel")?.value || "").trim()) return "Indique el nombre que ve el usuario.";
-    if (!($("fGroup")?.value || "").trim()) return "Seleccione un grupo del menú.";
+    if (!_editingId && (_catalog?.indicators || []).some((x) => x.id === id)) {
+      return `Ya existe otro indicador con la clave «${id}». Cámbiela en «Clave interna».`;
+    }
+    if (!($("fGroup")?.value || "").trim()) return "Elija en qué parte del menú aparece.";
   }
   if (step === 2) {
     let key = ($("fCorePick")?.value || "").trim();
@@ -332,26 +510,26 @@ function validateWizardStep(step) {
       );
       if (key) fillCorePickSelect(key);
     }
-    if (!key) return "Seleccione un indicador CORE. Créelo antes en Indicadores (CORE).";
+    if (!key) return "Elija el indicador con sus valores. Si no existe, créelo en «1 · Datos del indicador».";
     return "";
   }
   if (step === 3) {
     syncFieldsTextareaFromEditor();
     const fields = parseFieldsText($("fFields")?.value || "");
-    if (!fields.length) return "Añada al menos un campo en el constructor (o use «Sincronizar → Datos»).";
+    if (!fields.length) return "Agregue al menos una columna (o use «Usar estos valores en la gráfica» del paso 2).";
   }
   if (step === 4) {
-    if (!($("fPreset")?.value || "").trim()) return "Seleccione el tipo de gráfica o tabla.";
+    if (!($("fPreset")?.value || "").trim()) return "Elija un tipo de gráfica.";
     const metrics = ensurePresetMetricDefaults();
     if (!metrics.ok) return metrics.error;
     if ($("fCompareEnabled")?.checked) {
       const sortBy = ($("fSortBy")?.value || "").trim();
       if (!sortBy) {
-        return "Para el comparador municipal indique «Ordenar el ranking por» (métrica principal).";
+        return "Para el comparador municipal indique «Ordenar el ranking por».";
       }
       const coreKey = ($("fCorePick")?.value || "").trim();
       if (!coreKey) {
-        return "Para el comparador municipal seleccione un indicador CORE (paso Indicador).";
+        return "Para el comparador municipal elija el indicador con sus valores (paso 2).";
       }
       if ($("fCompareTemporalEnable")?.checked) {
         const from = ($("fCompareTemporalFrom")?.value || "").trim();
@@ -382,18 +560,18 @@ function fillCorePickSelect(selected) {
   const items = [...(_coreList || [])].sort((a, b) =>
     String(a.clave || "").localeCompare(String(b.clave || ""), "es")
   );
-  sel.innerHTML = '<option value="">— Elegir indicador CORE —</option>';
+  sel.innerHTML = '<option value="">— Elegir indicador —</option>';
   for (const c of items) {
     const opt = document.createElement("option");
     opt.value = c.clave;
-    const n = c.n_metricas != null ? ` (${c.n_metricas} métr.)` : "";
-    opt.textContent = `${c.nombre || c.clave} — ${c.clave}${n}`;
+    const n = c.n_metricas != null ? ` · ${c.n_metricas} valor(es)` : "";
+    opt.textContent = `${c.nombre || c.clave} (${c.clave})${n}`;
     sel.append(opt);
   }
   if (cur && ![...sel.options].some((o) => o.value === cur)) {
     const opt = document.createElement("option");
     opt.value = cur;
-    opt.textContent = `${cur} (vinculado a esta publicación)`;
+    opt.textContent = `${cur} (vinculado a esta vista)`;
     sel.append(opt);
   }
   if (cur) sel.value = cur;
@@ -403,19 +581,20 @@ function coreSummaryHtml(bundle) {
   const ind = bundle?.indicator || {};
   const rows = metricsFromCoreBundle(bundle);
   if (!ind.clave && !rows.length) {
-    return "No se pudo leer el indicador CORE.";
+    return "No se pudo leer el indicador.";
   }
+  const NIVEL_TXT = { NACIONAL: "País", ENTIDAD: "Estado", MUNICIPIO: "Municipio" };
   const mList = rows
     .map(
       (m) =>
-        `<li><code>${escapeHtml(m.clave)}</code> ${escapeHtml(m.nombre || "")} · ${(m.niveles || []).join(", ")}${
-          m.periodo ? ` · ${escapeHtml(m.periodo)}` : ""
-        }</li>`
+        `<li>${escapeHtml(m.nombre || m.clave)}${m.periodo ? ` ${escapeHtml(m.periodo)}` : ""} · ${(m.niveles || [])
+          .map((n) => NIVEL_TXT[n] || n)
+          .join(", ")} <code class="small text-muted">${escapeHtml(m.clave)}</code></li>`
     )
     .join("");
-  return `<div><strong>${escapeHtml(ind.nombre || ind.clave || "")}</strong> · <code>${escapeHtml(
-    ind.clave || ""
-  )}</code> · ${rows.length} métrica(s)<ul class="mb-0 ps-3">${mList || "<li class='text-muted'>Sin métricas</li>"}</ul></div>`;
+  return `<div><strong>${escapeHtml(ind.nombre || ind.clave || "")}</strong> · ${rows.length} valor(es)<ul class="mb-0 ps-3">${
+    mList || "<li class='text-muted'>Sin valores</li>"
+  }</ul></div>`;
 }
 
 async function refreshCorePickSummary() {
@@ -424,16 +603,16 @@ async function refreshCorePickSummary() {
   if (!host) return;
   if (!key) {
     _pickedCoreBundle = null;
-    host.textContent = "Seleccione un indicador para ver sus métricas.";
+    host.textContent = "Elija un indicador para ver sus valores.";
     return;
   }
-  host.textContent = "Cargando métricas…";
+  host.textContent = "Cargando valores…";
   const { res, data } = await adminFetch(`/api/amigo/admin/indicators/${encodeURIComponent(key)}`, {
     clearOn401: false,
   });
   if (!res?.ok) {
     _pickedCoreBundle = null;
-    host.textContent = data?.detail?.message || `No hay indicador «${key}» en CORE.`;
+    host.textContent = data?.detail?.message || `No existe el indicador «${key}». Créelo en «1 · Datos del indicador».`;
     return;
   }
   _pickedCoreBundle = data;
@@ -447,10 +626,10 @@ function applyWorkspace() {
   $("indStudioWsMenu")?.classList.toggle("btn-primary", !isCore);
   $("indStudioWsMenu")?.classList.toggle("btn-outline-secondary", isCore);
   if ($("indStudioListTitle")) {
-    $("indStudioListTitle").textContent = isCore ? "Indicadores" : "Publicaciones";
+    $("indStudioListTitle").textContent = isCore ? "Indicadores (datos)" : "Vistas en el Atlas";
   }
   if ($("indStudioNewBtn")) {
-    $("indStudioNewBtn").textContent = isCore ? "+ Nuevo indicador" : "+ Nueva publicación";
+    $("indStudioNewBtn").textContent = isCore ? "+ Nuevo indicador" : "+ Nueva vista";
   }
   $("indStudioCopyBtn")?.classList.toggle("d-none", isCore || !_editingId);
   if (isCore) {
@@ -460,23 +639,27 @@ function applyWorkspace() {
     if (!showingCore && !hasCore) {
       $("indStudioCoreForm")?.classList.add("d-none");
       $("indStudioFormEmpty")?.classList.remove("d-none");
-      if ($("indStudioFormEmpty")) {
-        $("indStudioFormEmpty").textContent =
-          "Seleccione un indicador CORE o cree uno nuevo. Las publicaciones del menú están en el otro espacio.";
-      }
     }
   } else {
     $("indStudioCoreForm")?.classList.add("d-none");
     const showingPub = !$("indStudioForm")?.classList.contains("d-none");
     if (!showingPub) {
       $("indStudioFormEmpty")?.classList.remove("d-none");
-      if ($("indStudioFormEmpty")) {
-        $("indStudioFormEmpty").textContent =
-          "Seleccione una publicación del menú o cree una nueva a partir de un indicador CORE.";
-      }
     }
   }
   renderList();
+}
+
+function setSideTab(name) {
+  const target = ["list", "versions", "audit"].includes(name) ? name : "list";
+  document.querySelectorAll("[data-side-tab]").forEach((tab) => {
+    const on = tab.dataset.sideTab === target;
+    tab.classList.toggle("is-active", on);
+    tab.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  document.querySelectorAll("[data-side-pane]").forEach((pane) => {
+    pane.classList.toggle("d-none", pane.dataset.sidePane !== target);
+  });
 }
 
 function setWorkspace(mode) {
@@ -505,47 +688,58 @@ function renderReviewSummary() {
   syncMetricsFromDom();
   ensurePresetMetricDefaults();
   const fields = parseFieldsText($("fFields")?.value || "");
+  const labelOf = (k) => fields.find((f) => f.key === k)?.label || k;
+  const TYPE_TXT = { float: "Decimal", integer: "Entero", int: "Entero", percent: "Porcentaje", text: "Texto", string: "Texto" };
   const fieldList = fields
-    .map((f) => `<li><code>${escapeHtml(f.key)}</code> → ${escapeHtml(f.label || f.key)} (${escapeHtml(f.type)})</li>`)
+    .map((f) => `<li>${escapeHtml(f.label || f.key)} <span class="text-muted">(${escapeHtml(TYPE_TXT[f.type] || f.type)})</span></li>`)
     .join("");
   const bars = getMultiSelectValues($("fBarMetrics"));
   const charts = getMultiSelectValues($("fChartMetrics"));
-  let coreBlock = "<span class='text-muted'>Sin indicador CORE enlazado</span>";
+  const presetUi = PRESET_FORM[$("fPreset")?.value || ""] || { fields: [] };
+  let coreBlock = "<span class='text-muted'>Sin indicador de datos enlazado</span>";
   const pickKey = ($("fCorePick")?.value || "").trim();
   if (pickKey) {
-    if (_pickedCoreBundle?.indicator) {
-      coreBlock = coreSummaryHtml(_pickedCoreBundle);
-    } else {
-      coreBlock = `Clave <code>${escapeHtml(pickKey)}</code>`;
-    }
+    coreBlock = _pickedCoreBundle?.indicator
+      ? escapeHtml(_pickedCoreBundle.indicator.nombre || pickKey)
+      : escapeHtml(pickKey);
   }
-  host.innerHTML = `
-    <dl class="row mb-0">
-      <dt class="col-sm-3">Id menú</dt><dd class="col-sm-9"><code>${escapeHtml($("fId")?.value || "")}</code></dd>
-      <dt class="col-sm-3">Etiqueta</dt><dd class="col-sm-9">${escapeHtml($("fLabel")?.value || "")}</dd>
-      <dt class="col-sm-3">Grupo</dt><dd class="col-sm-9">${escapeHtml($("fGroup")?.value || "")}</dd>
-      <dt class="col-sm-3">Visible</dt><dd class="col-sm-9">${$("fEnabled")?.value === "false" ? "No" : "Sí"}</dd>
-      <dt class="col-sm-3">Indicador CORE</dt><dd class="col-sm-9">${coreBlock}</dd>
-      <dt class="col-sm-3">Perfil</dt><dd class="col-sm-9">${escapeHtml($("fProfile")?.value || "")}</dd>
-      <dt class="col-sm-3">Tabla</dt><dd class="col-sm-9">${escapeHtml($("fTable")?.value || "")}</dd>
-      <dt class="col-sm-3">Preset</dt><dd class="col-sm-9">${escapeHtml($("fPreset")?.value || "")}</dd>
-      <dt class="col-sm-3">Ordenar por</dt><dd class="col-sm-9">${escapeHtml($("fSortBy")?.value || "—")}</dd>
-      <dt class="col-sm-3">Series barras</dt><dd class="col-sm-9">${bars.length ? escapeHtml(bars.join(", ")) : "—"}</dd>
-      <dt class="col-sm-3">Eje X</dt><dd class="col-sm-9">${charts.length ? escapeHtml(charts.join(", ")) : "—"}</dd>
-      <dt class="col-sm-3">Campos (${fields.length})</dt><dd class="col-sm-9"><ul class="mb-0 ps-3">${fieldList || "<li class='text-muted'>Ninguno</li>"}</ul></dd>
-      <dt class="col-sm-3">Metadatos</dt><dd class="col-sm-9">${$("fMetaEnabled")?.value === "false" ? "Botón oculto" : "Botón visible"}</dd>
-      <dt class="col-sm-3">Comparador</dt><dd class="col-sm-9">${compareAdvancedReviewHtml()}</dd>
-    </dl>`;
+  const selText = (id) => {
+    const sel = $(id);
+    return sel?.selectedOptions?.[0]?.textContent || sel?.value || "";
+  };
+  const fam = PRESET_GALLERY.find((g) => g.ids.includes($("fPreset")?.value || ""));
+  const rows = [
+    ["Nombre en el menú", escapeHtml($("fLabel")?.value || "")],
+    ["Parte del menú", escapeHtml(selText("fGroup"))],
+    ["Visible", $("fEnabled")?.value === "false" ? "No (borrador)" : "Sí"],
+    ["Indicador (datos)", coreBlock],
+    ["Tipo de gráfica", escapeHtml(fam?.title || $("fPreset")?.value || "")],
+    ["Filas", escapeHtml(PROFILE_LABELS[$("fProfile")?.value] || $("fProfile")?.value || "")],
+  ];
+  if (presetUi.fields.includes("sort_by")) rows.push(["Ordenado por", escapeHtml(labelOf($("fSortBy")?.value || "") || "—")]);
+  if (presetUi.fields.includes("bar_metrics")) rows.push(["Barras", bars.length ? escapeHtml(bars.map(labelOf).join(", ")) : "—"]);
+  if (presetUi.fields.includes("chart_metrics")) rows.push(["Categorías", charts.length ? escapeHtml(charts.map(labelOf).join(", ")) : "—"]);
+  rows.push(
+    ["Colores", $("fColorsUseTheme")?.checked !== false ? "Paleta del Atlas" : "Personalizados"],
+    [`Columnas (${fields.length})`, `<ul class="mb-0 ps-3">${fieldList || "<li class='text-muted'>Ninguna</li>"}</ul>`],
+    ["Ficha técnica", $("fMetaEnabled")?.value === "false" ? "Oculta" : "Visible"],
+    ["Comparador", compareAdvancedReviewHtml()],
+    ["Clave interna", `<code>${escapeHtml($("fId")?.value || "")}</code>`]
+  );
+  host.innerHTML = `<dl class="row mb-0">${rows
+    .map(([k, v]) => `<dt class="col-sm-3">${k}</dt><dd class="col-sm-9">${v}</dd>`)
+    .join("")}</dl>`;
 }
 
 function fieldsEditorHtml(fields) {
   const list = fields || [];
   if (!list.length) {
-    return `<p class="small text-muted mb-0">Sin campos. Use «+ Campo» o «Ver columnas de la tabla».</p>`;
+    return `<p class="small text-muted mb-0">Sin columnas. Use «Usar estos valores en la gráfica» del paso 2, o «Ver columnas disponibles».</p>`;
   }
+  const TYPE_TXT = { float: "Decimal", integer: "Entero", percent: "Porcentaje", text: "Texto" };
   const typeOpts = (selected) =>
     ["float", "integer", "percent", "text"]
-      .map((t) => `<option value="${t}" ${t === selected ? "selected" : ""}>${t}</option>`)
+      .map((t) => `<option value="${t}" ${t === selected ? "selected" : ""}>${TYPE_TXT[t]}</option>`)
       .join("");
   return list
     .map((f, idx) => {
@@ -562,15 +756,15 @@ function fieldsEditorHtml(fields) {
           </div>
           <div class="row g-1 flex-grow-1">
             <div class="col-md-3">
-              <label class="form-label small mb-0">Clave</label>
+              <label class="form-label small mb-0">Clave interna</label>
               <input type="text" class="form-control form-control-sm font-monospace" data-field-key value="${key}" />
             </div>
             <div class="col-md-3">
-              <label class="form-label small mb-0">Columna BD</label>
+              <label class="form-label small mb-0">Columna en la base</label>
               <input type="text" class="form-control form-control-sm font-monospace" data-field-column value="${column}" />
             </div>
             <div class="col-md-4">
-              <label class="form-label small mb-0">Etiqueta</label>
+              <label class="form-label small mb-0">Nombre que se muestra</label>
               <input type="text" class="form-control form-control-sm" data-field-label value="${label}" />
             </div>
             <div class="col-md-2">
@@ -700,6 +894,7 @@ async function loadMetaAndCatalog() {
   const catRes = await adminFetch("/api/indicators/admin/catalog");
   if (!catRes.res?.ok) throw new Error(catRes.data?.detail?.message || "No se pudo cargar catálogo");
   _catalog = catRes.data.catalog;
+  _coreLinks = new Set(Object.values(catRes.data.core_links || {}));
 
   try {
     const coreRes = await adminFetch("/api/amigo/admin/indicators", {
@@ -717,6 +912,8 @@ async function loadMetaAndCatalog() {
   fillSelects();
   applyWorkspace();
   void loadAuditLog();
+  void loadCatalogVersions();
+  void loadIndicatorsStatus();
 }
 
 function escapeHtml(value) {
@@ -785,6 +982,363 @@ async function loadAuditLog() {
     </div>`;
 }
 
+async function loadViewHistory() {
+  const host = $("indStudioViewHistory");
+  if (!host) return;
+  const id = _editingId;
+  if (!id) {
+    host.textContent = "Es una vista nueva: su historial empieza al publicarla.";
+    return;
+  }
+  host.textContent = "Cargando historial…";
+  const { res, data } = await adminFetch(
+    `/api/indicators/admin/audit?limit=5&indicator_id=${encodeURIComponent(id)}`,
+    { clearOn401: false }
+  );
+  if (id !== _editingId) return;
+  if (!res?.ok) {
+    host.textContent = data?.detail?.message || "No se pudo cargar el historial.";
+    return;
+  }
+  const entries = data?.entries || [];
+  if (!entries.length) {
+    host.textContent = "Aún sin cambios registrados.";
+    return;
+  }
+  host.innerHTML = `<ul class="mb-0 ps-3">${entries
+    .map(
+      (e) =>
+        `<li>${escapeHtml(formatAuditWhen(e.created_at))} · ${escapeHtml(
+          e.display_name || e.username || "—"
+        )} · ${escapeHtml(e.action_label || e.action || "")}</li>`
+    )
+    .join("")}</ul>${
+    (data?.total || 0) > entries.length
+      ? `<button type="button" class="btn btn-link btn-sm p-0" data-open-audit>Ver todo en «Actividad»</button>`
+      : ""
+  }`;
+  host.querySelector("[data-open-audit]")?.addEventListener("click", () => setSideTab("audit"));
+}
+
+async function loadCatalogVersions() {
+  const host = $("indStudioVersions");
+  if (!host) return;
+  host.innerHTML = '<p class="small text-muted mb-0">Cargando versiones…</p>';
+  const { res, data } = await adminFetch("/api/indicators/admin/versions", { clearOn401: false });
+  if (!res?.ok) {
+    host.innerHTML = `<p class="small text-danger mb-0">${escapeHtml(
+      data?.detail?.message || "No se pudieron cargar las versiones"
+    )}</p>`;
+    return;
+  }
+  const versions = (data?.versions || []).filter((v) => v.valid);
+  if (!versions.length) {
+    host.innerHTML =
+      '<p class="small text-muted mb-0">Aún no hay copias. Se guarda una automáticamente cada vez que publica.</p>';
+    return;
+  }
+  host.innerHTML = "";
+  versions.forEach((v) => {
+    const row = document.createElement("div");
+    row.className = "d-flex align-items-start justify-content-between gap-2 border-bottom py-1";
+    const diff = [];
+    if (v.added?.length) diff.push(`al restaurar vuelve(n): ${v.added.join(", ")}`);
+    if (v.removed?.length) diff.push(`al restaurar se quita(n): ${v.removed.join(", ")}`);
+    row.innerHTML = `<div class="small">
+        <div>${escapeHtml(formatAuditWhen(v.created_at))} · ${v.indicators_count ?? "?"} indicador(es)</div>
+        ${diff.length ? `<div class="text-muted" style="font-size:.78em">${escapeHtml(diff.join(" · "))}</div>` : ""}
+      </div>`;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm btn-outline-warning flex-shrink-0";
+    btn.textContent = "Restaurar";
+    btn.addEventListener("click", () => void restoreCatalogVersion(v));
+    row.append(btn);
+    host.append(row);
+  });
+}
+
+async function restoreCatalogVersion(v) {
+  const when = formatAuditWhen(v.created_at);
+  if (
+    !window.confirm(
+      `¿Volver al menú de indicadores como estaba el ${when}?\n\nLa versión actual también se guarda, así que puede deshacer esto después.`
+    )
+  ) {
+    return;
+  }
+  const { res, data } = await adminFetch("/api/indicators/admin/versions/restore", {
+    method: "POST",
+    body: JSON.stringify({ name: v.name }),
+  });
+  if (!res?.ok) {
+    window.alert(data?.detail?.message || "No se pudo restaurar la versión.");
+    return;
+  }
+  resetIndicatorsCatalogCache();
+  _editingId = null;
+  hideEditors();
+  await loadMetaAndCatalog();
+  window.alert(`Listo: se restauró la versión del ${when}. Recargue el Atlas (F5) para verla.`);
+}
+
+// --- Vista previa en vivo (mismo motor de dibujo que el Atlas) ---
+
+async function ensurePreviewMunicipios() {
+  ensurePreviewModal();
+  const sel = $("fPreviewMun");
+  const entKey = String(_meta?.cve_ent || "");
+  if (!sel || (sel.dataset.loaded === "1" && sel.dataset.ent === entKey)) return;
+  sel.dataset.loaded = "1";
+  sel.dataset.ent = entKey;
+  let rows = [];
+  const ent = String(_meta?.cve_ent || "").trim();
+  if (ent) {
+    try {
+      const { res, data } = await adminFetch(
+        `/api/amigo/municipios?cve_ent=${encodeURIComponent(ent)}`,
+        { clearOn401: false }
+      );
+      if (res?.ok && Array.isArray(data?.rows)) rows = data.rows;
+    } catch {
+      rows = [];
+    }
+  }
+  if (!rows.length) {
+    try {
+      const { fetchMunicipios } = await import("./api.js");
+      rows = await fetchMunicipios();
+    } catch {
+      rows = [];
+    }
+  }
+  const prev = sel.value || "001";
+  sel.innerHTML = "";
+  const seen = new Set();
+  for (const r of rows || []) {
+    const cve = String(r?.cve_mun ?? "").replace(/\D/g, "").padStart(3, "0").slice(-3);
+    if (!cve || seen.has(cve)) continue;
+    seen.add(cve);
+    const opt = document.createElement("option");
+    opt.value = cve;
+    opt.dataset.nom = String(r?.nomgeo || "");
+    opt.textContent = r?.nomgeo ? `${r.nomgeo} (${cve})` : cve;
+    sel.append(opt);
+  }
+  if (!sel.options.length) {
+    for (let i = 1; i <= 125; i++) {
+      const cve = String(i).padStart(3, "0");
+      const opt = document.createElement("option");
+      opt.value = cve;
+      opt.textContent = `Municipio ${cve}`;
+      sel.append(opt);
+    }
+  }
+  sel.value = [...sel.options].some((o) => o.value === prev) ? prev : sel.options[0].value;
+}
+
+let _chartJsPromise = null;
+function ensureChartJs() {
+  if (window.Chart) return Promise.resolve();
+  if (!_chartJsPromise) {
+    _chartJsPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = new URL("../assets/chart.umd.js", import.meta.url).href;
+      s.onload = () => resolve();
+      s.onerror = () => {
+        _chartJsPromise = null;
+        reject(new Error("No se pudo cargar Chart.js"));
+      };
+      document.head.append(s);
+    });
+  }
+  return _chartJsPromise;
+}
+
+/** Ventana de vista previa: vive en <body> para no quedar recortada por los contenedores con scroll. */
+let _previewThemeBefore = null;
+
+function ensurePreviewModal() {
+  let modal = $("indStudioPreviewModal");
+  if (modal) return modal;
+  modal = document.createElement("div");
+  modal.id = "indStudioPreviewModal";
+  modal.className = "ind-studio-pv-modal d-none";
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("aria-labelledby", "indStudioPvTitle");
+  modal.innerHTML = `
+    <div class="ind-studio-pv-backdrop" data-pv-close></div>
+    <div class="ind-studio-pv-dialog">
+      <div class="ind-studio-pv-head">
+        <div class="me-auto">
+          <div class="fw-semibold" id="indStudioPvTitle">Vista previa — así se verá en el Atlas</div>
+          <div class="small text-muted" id="indStudioPvStatus">Sin publicar.</div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <select id="fPreviewMun" class="form-select form-select-sm" style="min-width:14rem" aria-label="Municipio">
+            <option value="001">001</option>
+          </select>
+          <div class="btn-group btn-group-sm" role="group" aria-label="Tema">
+            <button type="button" class="btn btn-outline-secondary" data-pv-theme="claro">Claro</button>
+            <button type="button" class="btn btn-outline-secondary" data-pv-theme="oscuro">Oscuro</button>
+          </div>
+          <div class="btn-group btn-group-sm" role="group" aria-label="Tamaño de pantalla">
+            <button type="button" class="btn btn-outline-secondary active" data-pv-size="full">Escritorio</button>
+            <button type="button" class="btn btn-outline-secondary" data-pv-size="laptop">Laptop</button>
+            <button type="button" class="btn btn-outline-secondary" data-pv-size="tablet">Tablet</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="indStudioLivePreviewBtn">Actualizar</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-pv-close>Cerrar</button>
+        </div>
+      </div>
+      <div class="ind-studio-pv-stage">
+        <div class="card ind-studio-pv-frame" id="indStudioPvFrame" data-size="full">
+          <div class="card-header small fw-semibold" id="indStudioPvCardTitle"></div>
+          <div class="card-body position-relative">
+            <div id="indStudioLivePreview" class="poblacion-viz-root" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  document.body.append(modal);
+  modal.querySelectorAll("[data-pv-close]").forEach((el) =>
+    el.addEventListener("click", () => closePreviewModal())
+  );
+  modal.querySelectorAll("[data-pv-theme]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      document.documentElement.setAttribute("data-theme", btn.dataset.pvTheme);
+      syncPreviewModalButtons();
+      void runLivePreview();
+    })
+  );
+  modal.querySelectorAll("[data-pv-size]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      $("indStudioPvFrame")?.setAttribute("data-size", btn.dataset.pvSize);
+      syncPreviewModalButtons();
+      void runLivePreview();
+    })
+  );
+  $("indStudioLivePreviewBtn")?.addEventListener("click", () => void runLivePreview());
+  $("fPreviewMun")?.addEventListener("change", () => void runLivePreview());
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !modal.classList.contains("d-none")) closePreviewModal();
+  });
+  return modal;
+}
+
+function syncPreviewModalButtons() {
+  const modal = $("indStudioPreviewModal");
+  if (!modal) return;
+  const theme = document.documentElement.getAttribute("data-theme") || "oscuro";
+  modal.querySelectorAll("[data-pv-theme]").forEach((b) =>
+    b.classList.toggle("active", b.dataset.pvTheme === theme)
+  );
+  const size = $("indStudioPvFrame")?.getAttribute("data-size") || "full";
+  modal.querySelectorAll("[data-pv-size]").forEach((b) =>
+    b.classList.toggle("active", b.dataset.pvSize === size)
+  );
+}
+
+function isPreviewModalOpen() {
+  const modal = $("indStudioPreviewModal");
+  return Boolean(modal && !modal.classList.contains("d-none"));
+}
+
+async function openPreviewModal() {
+  const modal = ensurePreviewModal();
+  _previewThemeBefore = document.documentElement.getAttribute("data-theme");
+  modal.classList.remove("d-none");
+  document.body.classList.add("ind-studio-pv-open");
+  syncPreviewModalButtons();
+  await ensurePreviewMunicipios();
+  void runLivePreview();
+}
+
+function closePreviewModal() {
+  const modal = $("indStudioPreviewModal");
+  if (!modal) return;
+  modal.classList.add("d-none");
+  document.body.classList.remove("ind-studio-pv-open");
+  if (_previewThemeBefore) document.documentElement.setAttribute("data-theme", _previewThemeBefore);
+  _previewThemeBefore = null;
+}
+
+function setPreviewStatus(msg) {
+  if ($("indStudioLivePreviewStatus")) $("indStudioLivePreviewStatus").textContent = msg;
+  if ($("indStudioPvStatus")) $("indStudioPvStatus").textContent = msg;
+}
+
+function scheduleLivePreview(delay = 450) {
+  if ($("indStudioLivePreviewCard")?.classList.contains("d-none")) return;
+  window.clearTimeout(_previewTimer);
+  _previewTimer = window.setTimeout(() => void runLivePreview(), delay);
+}
+
+function resetLivePreview() {
+  window.clearTimeout(_previewTimer);
+  _previewSeq += 1;
+  if ($("indStudioLivePreview")) $("indStudioLivePreview").innerHTML = "";
+  setPreviewStatus("Así se verá en el Atlas, sin publicar.");
+}
+
+/** Con la ventana cerrada solo comprueba datos (estado en la barra); abierta, además dibuja. */
+async function runLivePreview() {
+  const seq = ++_previewSeq;
+  const draw = isPreviewModalOpen();
+  const host = $("indStudioLivePreview");
+  let entry;
+  try {
+    entry = buildIndicatorFromForm();
+  } catch (e) {
+    setPreviewStatus(`Complete los pasos anteriores: ${e.message || e}`);
+    if (host && draw) host.innerHTML = "";
+    return;
+  }
+  setPreviewStatus("Generando vista previa…");
+  const munSel = $("fPreviewMun");
+  const cve = munSel?.value || "001";
+  const nom = munSel?.selectedOptions?.[0]?.dataset?.nom || "";
+  const munTxt = munSel?.selectedOptions?.[0]?.textContent || cve;
+  try {
+    const { res, data } = await adminFetch("/api/indicators/admin/preview", {
+      method: "POST",
+      body: JSON.stringify({ indicator: entry, cve_mun: cve, nom_mun: nom || null }),
+      clearOn401: false,
+    });
+    if (seq !== _previewSeq) return;
+    if (!res?.ok) {
+      if (host && draw) host.innerHTML = "";
+      setPreviewStatus(data?.detail?.message || "No se pudo generar la vista previa.");
+      return;
+    }
+    const summary = data?.data_summary;
+    const statusTxt =
+      summary && !summary.has_data
+        ? `Sin valores para ${munTxt}: el indicador aún no tiene datos cargados (Actualización de datos).`
+        : `Con datos · ${munTxt} · sin publicar.`;
+    if (!draw || !host) {
+      setPreviewStatus(statusTxt);
+      return;
+    }
+    const { loadPresentationPresets } = await import("./presentationPresets.js");
+    await loadPresentationPresets();
+    const tpl = entry.presentation?.template || "";
+    if (tpl === "vertical_bars" || tpl === "chartjs_grouped_bars") await ensureChartJs();
+    const { renderIndicatorFromCatalog } = await import("./indicatorEngine.js");
+    if (seq !== _previewSeq) return;
+    if ($("indStudioPvCardTitle")) {
+      $("indStudioPvCardTitle").textContent = entry.label || entry.id || "";
+    }
+    renderIndicatorFromCatalog(host, data, entry);
+    setPreviewStatus(statusTxt);
+  } catch (e) {
+    if (seq !== _previewSeq) return;
+    if (host && draw) host.innerHTML = "";
+    setPreviewStatus(`No se pudo dibujar la vista previa: ${e.message || e}`);
+  }
+}
+
 function fillSelects() {
   const g = $("fGroup");
   g.innerHTML = "";
@@ -834,6 +1388,7 @@ function setMultiSelectValues(sel, values) {
   for (const opt of sel.options) {
     opt.selected = want.has(opt.value);
   }
+  renderMultiChecklists();
 }
 
 function getMultiSelectValues(sel) {
@@ -852,7 +1407,7 @@ function ensurePresetMetricDefaults() {
   const presetUi = PRESET_FORM[template] || {};
   const fieldsUi = presetUi.fields || [];
   const keys = fieldKeysFromForm();
-  if (!keys.length) return { ok: false, error: "Defina al menos un campo en Datos." };
+  if (!keys.length) return { ok: false, error: "Agregue al menos una columna en el paso 3." };
 
   if (fieldsUi.includes("bar_metrics")) {
     let bars = getMultiSelectValues($("fBarMetrics"));
@@ -864,8 +1419,7 @@ function ensurePresetMetricDefaults() {
     if (!bars.length) {
       return {
         ok: false,
-        error:
-          "Este preset exige series de barras. Marque al menos una en «Series / columnas de las barras» (Ctrl+clic).",
+        error: "Esta gráfica necesita al menos una barra. Marque una casilla en «Barras que se dibujan».",
       };
     }
   }
@@ -878,7 +1432,7 @@ function ensurePresetMetricDefaults() {
     if (!charts.length) {
       return {
         ok: false,
-        error: "Este preset exige categorías del eje X. Marque al menos una.",
+        error: "Esta gráfica necesita al menos una categoría. Marque una casilla en «Categorías».",
       };
     }
   }
@@ -890,6 +1444,13 @@ function ensurePresetMetricDefaults() {
 
 function refreshFieldKeySelects(preserve = true) {
   const keys = fieldKeysFromForm();
+  const labelByKey = new Map(
+    parseFieldsText($("fFields")?.value || "").map((f) => [f.key, f.label || f.key])
+  );
+  const optionText = (k) => {
+    const lab = labelByKey.get(k);
+    return lab && lab !== k ? `${lab} (${k})` : k;
+  };
   const sortPrev = preserve ? $("fSortBy")?.value : "";
   const barPrev = preserve ? getMultiSelectValues($("fBarMetrics")) : [];
   const chartPrev = preserve ? getMultiSelectValues($("fChartMetrics")) : [];
@@ -902,14 +1463,14 @@ function refreshFieldKeySelects(preserve = true) {
     if (!keys.length) {
       const opt = document.createElement("option");
       opt.value = "";
-      opt.textContent = "(defina columnas arriba)";
+      opt.textContent = "(agregue columnas en el paso 3)";
       sel.append(opt);
       return;
     }
     for (const k of keys) {
       const opt = document.createElement("option");
       opt.value = k;
-      opt.textContent = k;
+      opt.textContent = optionText(k);
       sel.append(opt);
     }
     if (selected && keys.includes(selected)) sel.value = selected;
@@ -922,7 +1483,7 @@ function refreshFieldKeySelects(preserve = true) {
     for (const k of keys) {
       const opt = document.createElement("option");
       opt.value = k;
-      opt.textContent = k;
+      opt.textContent = optionText(k);
       opt.selected = (selected || []).includes(k);
       sel.append(opt);
     }
@@ -933,6 +1494,7 @@ function refreshFieldKeySelects(preserve = true) {
   fillMulti($("fChartMetrics"), chartPrev);
   fillSingle($("fCompareTemporalFrom"), temporalFromPrev);
   fillSingle($("fCompareTemporalTo"), temporalToPrev);
+  renderMultiChecklists();
 }
 
 function renderList() {
@@ -946,7 +1508,7 @@ function renderList() {
     );
     if (!items.length) {
       root.innerHTML =
-        '<p class="small text-muted mb-0 px-1">Sin indicadores en CORE aún, o AMIGO no disponible.</p>';
+        '<p class="small text-muted mb-0 px-1">Aún no hay indicadores. Cree uno con «+ Nuevo indicador».</p>';
       return;
     }
     for (const c of items) {
@@ -958,10 +1520,16 @@ function renderList() {
       btn.className =
         "btn btn-sm flex-grow-1 text-start " +
         (active ? "btn-primary" : "btn-outline-secondary");
-      const n = c.n_metricas != null ? ` · ${c.n_metricas} métr.` : "";
-      btn.innerHTML = `<span class="badge text-bg-primary me-1">CORE</span>${escapeHtml(
-        c.nombre || c.clave
-      )}<span class="text-muted small"> (${escapeHtml(c.clave)}${escapeHtml(n)})</span>`;
+      const n = c.n_metricas != null ? ` · ${c.n_metricas} valor(es)` : "";
+      const published =
+        (_catalog?.indicators || []).some(
+          (x) => x.core_indicator_key === c.clave || x.amigo?.core_clave === c.clave || x.id === c.clave
+        ) || _coreLinks.has(c.clave);
+      btn.innerHTML = `${escapeHtml(c.nombre || c.clave)}<span class="small opacity-75">${escapeHtml(n)}</span>${
+        published
+          ? '<span class="badge rounded-pill text-bg-success ms-1">Con vista</span>'
+          : '<span class="badge rounded-pill text-bg-light border ms-1" title="Aún no aparece en el Atlas">Sin vista</span>'
+      }`;
       btn.title = c.clave;
       btn.addEventListener("click", () => void openCoreEditor(c.clave));
       row.append(btn);
@@ -982,22 +1550,14 @@ function renderList() {
     btn.className =
       "btn btn-sm flex-grow-1 text-start " +
       (ind.id === _editingId ? "btn-primary" : "btn-outline-secondary");
-    const coreKey =
-      publicationCoreKey(ind) ||
-      matchCoreClaveInList([ind.id, String(ind.id || "").replace(/^[a-z]+_/, "")]);
-    const coreBadge = coreKey
-      ? `<span class="badge text-bg-primary me-1" title="CORE ${escapeHtml(coreKey)}">AMIGO</span>`
-      : "";
-    btn.innerHTML = `${coreBadge}${ind.enabled === false ? "⏸ " : ""}${escapeHtml(
-      ind.label || ind.id
-    )}`;
+    btn.innerHTML = `${escapeHtml(ind.label || ind.id)}${statusBadgesHtml(ind)}`;
     btn.title = ind.id;
     btn.addEventListener("click", () => openIndicator(ind.id));
 
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
     copyBtn.className = "btn btn-sm btn-outline-secondary px-2";
-    copyBtn.title = "Copiar como nuevo";
+    copyBtn.title = "Crear otro a partir de este";
     copyBtn.setAttribute("aria-label", `Copiar ${ind.label || ind.id}`);
     copyBtn.textContent = "⧉";
     copyBtn.addEventListener("click", (ev) => {
@@ -1007,6 +1567,35 @@ function renderList() {
 
     row.append(btn, copyBtn);
     root.append(row);
+  }
+}
+
+function statusBadgesHtml(ind) {
+  const visible = ind.enabled !== false;
+  let html = visible
+    ? '<span class="badge rounded-pill text-bg-success ms-1">Visible</span>'
+    : '<span class="badge rounded-pill text-bg-secondary ms-1">Oculto</span>';
+  const st = _statusById.get(ind.id);
+  if (st) {
+    if (st.error) {
+      html += `<span class="badge rounded-pill text-bg-danger ms-1" title="${escapeHtml(st.error)}">Revisar</span>`;
+    } else if (st.has_data) {
+      html += `<span class="badge rounded-pill text-bg-light border ms-1" title="${st.rows} fila(s) con valores">Con datos</span>`;
+    } else {
+      html += '<span class="badge rounded-pill text-bg-warning ms-1" title="Cargue valores en Actualización de datos">Sin datos</span>';
+    }
+  }
+  return html;
+}
+
+async function loadIndicatorsStatus() {
+  try {
+    const { res, data } = await adminFetch("/api/indicators/admin/status", { clearOn401: false });
+    if (res?.ok) _statusById = new Map((data?.indicators || []).map((s) => [s.id, s]));
+  } catch {
+    /* el estado es informativo */
+  } finally {
+    renderList();
   }
 }
 
@@ -1558,7 +2147,7 @@ function renderSeriesColorPickers() {
           <input type="color" class="form-control form-control-color form-control-sm"
             data-serie-i="${i}" data-theme="claro" value="${vClaro}" />
         </label>
-        <label class="small text-muted mb-0">Oscuro
+        <label class="small text-muted mb-0 ind-studio-dark-color">Oscuro
           <input type="color" class="form-control form-control-color form-control-sm"
             data-serie-i="${i}" data-theme="oscuro" value="${vOscuro}" />
         </label>
@@ -1567,7 +2156,39 @@ function renderSeriesColorPickers() {
   });
 }
 
+/** Aclara un color #rrggbb mezclándolo con blanco (para el tema oscuro). */
+function lightenHex(hex, amount = 0.28) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const mix = (c) => Math.round(c + (255 - c) * amount);
+  const r = mix((n >> 16) & 255);
+  const g = mix((n >> 8) & 255);
+  const b = mix(n & 255);
+  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function syncColorsUi() {
+  const useTheme = $("fColorsUseTheme")?.checked !== false;
+  const custom = $("indStudioColorsCustom");
+  custom?.classList.toggle("d-none", useTheme);
+  custom?.classList.toggle("is-manual-dark", Boolean($("fColorsManualDark")?.checked));
+}
+
 function readColorsFromForm(template) {
+  if ($("fColorsUseTheme")?.checked !== false) return null;
+  const colors = readCustomColorsFromForm(template);
+  if (colors && !$("fColorsManualDark")?.checked) {
+    const o = {};
+    for (const [k, v] of Object.entries(colors.claro)) {
+      o[k] = Array.isArray(v) ? v.map((x) => lightenHex(x)) : lightenHex(v);
+    }
+    colors.oscuro = o;
+  }
+  return colors;
+}
+
+function readCustomColorsFromForm(template) {
   const presetUi = PRESET_FORM[template] || {};
   const fields = presetUi.fields || [];
   const colors = { claro: {}, oscuro: {} };
@@ -1623,6 +2244,10 @@ function writeColorsToForm(colors) {
   _pendingColors = colors || null;
   const c = colors?.claro || {};
   const o = colors?.oscuro || {};
+  const hasColors = Boolean(colors && (Object.keys(c).length || Object.keys(o).length));
+  if ($("fColorsUseTheme")) $("fColorsUseTheme").checked = !hasColors;
+  if ($("fColorsManualDark")) $("fColorsManualDark").checked = hasColors;
+  syncColorsUi();
   if ($("fColorBarClaro")) $("fColorBarClaro").value = c.barra || "#5b8def";
   if ($("fColorBarHlClaro")) $("fColorBarHlClaro").value = c.barra_hl || "#0d8a8a";
   if ($("fColorBarOscuro")) $("fColorBarOscuro").value = o.barra || "#5b8def";
@@ -1758,7 +2383,7 @@ function buildIndicatorFromForm() {
   // Publicación: enlaza un indicador CORE ya guardado (no upsert de métricas).
   const coreKey = ($("fCorePick")?.value || "").trim();
   if (!coreKey) {
-    throw new Error("Seleccione un indicador CORE (paso Indicador).");
+    throw new Error("Elija el indicador con sus valores (paso 2).");
   }
   let contract = _pickedCoreBundle ? coreContractFromBundle(_pickedCoreBundle) : null;
   if (!contract?.clave) {
@@ -1773,7 +2398,64 @@ function buildIndicatorFromForm() {
 
   ind.compare = readCompareBlockFromForm();
 
+  const vsk = ($("fVigenciaSource")?.value || "").trim();
+  if (vsk) ind.vigencia_source_key = vsk;
+  else if (existing?.vigencia_source_key) delete ind.vigencia_source_key;
+
   return preserveIndicatorConfig(existing, ind);
+}
+
+let _indNestBirthUnbind = null;
+
+function ensureIndicatorNestBirthBlock() {
+  const host = $("indStudioVigenciaNestHost");
+  if (!host) return;
+  if (!host.querySelector("[data-vg-nest-birth]")) {
+    host.innerHTML = nestBirthBlockHtml({
+      selectId: "fVigenciaSource",
+      createBtnId: "fVigenciaNewSourceBtn",
+      panelId: "fVigenciaNewSourcePanel",
+      statusId: "fVigenciaNewSourceStatus",
+    });
+  }
+  try {
+    _indNestBirthUnbind?.();
+  } catch {
+    /* ignore */
+  }
+  _indNestBirthUnbind = bindNestBirthUi({
+    root: host,
+    selectId: "fVigenciaSource",
+    createBtnId: "fVigenciaNewSourceBtn",
+    panelId: "fVigenciaNewSourcePanel",
+  });
+}
+
+async function hydrateVigenciaSourceSelect(preferred) {
+  ensureIndicatorNestBirthBlock();
+  const sel = $("fVigenciaSource");
+  if (!sel) return;
+  let pref = String(preferred || "").trim();
+  const iid = String($("fId")?.value || _editingId || "").trim();
+  // Olfatear vínculo en BD (igual que capas vía requirement / consumer).
+  if (!pref && iid) {
+    try {
+      const params = new URLSearchParams({ template_id: iid });
+      const { res, data } = await adminFetch(
+        `/api/admin/vigencia/requirement?${params}`
+      );
+      const sk =
+        data?.linked_source?.source_key || data?.source?.source_key || "";
+      if (res?.ok && sk) pref = String(sk).trim();
+    } catch {
+      /* opcional */
+    }
+    if (!pref) {
+      const ind = (_catalog?.indicators || []).find((x) => x.id === iid);
+      pref = String(ind?.vigencia_source_key || "").trim();
+    }
+  }
+  await hydrateNestBirthSelect(sel, pref);
 }
 
 function fillForm(ind) {
@@ -1783,9 +2465,11 @@ function fillForm(ind) {
   showErr($("indStudioFormError"));
   showOk($("indStudioFormOk"));
   $("indStudioPreview").classList.add("d-none");
+  resetLivePreview();
 
   $("fId").value = ind.id || "";
   $("fId").readOnly = Boolean(_editingId);
+  delete $("fId").dataset.auto;
   $("fGroup").value = ind.group_id || (_meta.groups[0] && _meta.groups[0].id) || "socio";
   $("fEnabled").value = ind.enabled === false ? "false" : "true";
   $("fLabel").value = ind.label || "";
@@ -1840,6 +2524,7 @@ function fillForm(ind) {
   $("fMetaUltimaAct").value = md.ultima_actualizacion || "";
   renderMetaNotasEditor(md.notas);
   renderMetaShowToggles(md.show);
+  void hydrateVigenciaSourceSelect(ind.vigencia_source_key || "");
 
   const coreKey = inferCoreClaveFromPublication(ind);
   fillCorePickSelect(coreKey);
@@ -1883,6 +2568,7 @@ function openNewPublication() {
     export: { filename_prefix: "" },
   });
   $("fId").readOnly = false;
+  $("fId").dataset.auto = "1";
   fillCorePickSelect("");
   void refreshCorePickSummary();
   updateCopyButtonVisibility();
@@ -1896,6 +2582,7 @@ function openNewCore() {
   if ($("fCoreClave")) {
     $("fCoreClave").value = "";
     $("fCoreClave").readOnly = false;
+    $("fCoreClave").dataset.auto = "1";
   }
   if ($("fCoreNombre")) $("fCoreNombre").value = "";
   if ($("fCoreTema")) $("fCoreTema").value = "";
@@ -1905,9 +2592,10 @@ function openNewCore() {
   });
   if ($("indStudioCoreStatus")) {
     $("indStudioCoreStatus").textContent =
-      "Al guardar se escribe solo CORE. Luego puede crear una publicación o cargar datos en Refresh.";
+      "Escriba el nombre y los valores. Al guardar, luego podrá crear su vista en el Atlas y cargar datos.";
   }
   applyWorkspace();
+  $("fCoreNombre")?.focus();
 }
 
 async function openCoreEditor(clave) {
@@ -1924,7 +2612,7 @@ async function openCoreEditor(clave) {
   if (!res?.ok) {
     showErr(
       $("indStudioCoreFormError"),
-      data?.detail?.message || `No hay indicador «${key}» en CORE.`
+      data?.detail?.message || `No existe el indicador «${key}».`
     );
     applyWorkspace();
     return;
@@ -1932,6 +2620,7 @@ async function openCoreEditor(clave) {
   if ($("fCoreClave")) {
     $("fCoreClave").value = data.indicator?.clave || key;
     $("fCoreClave").readOnly = true;
+    delete $("fCoreClave").dataset.auto;
   }
   if ($("fCoreNombre")) $("fCoreNombre").value = data.indicator?.nombre || "";
   if ($("fCoreTema")) $("fCoreTema").value = data.indicator?.tema || "";
@@ -1941,7 +2630,7 @@ async function openCoreEditor(clave) {
     replaceState: rows.length ? rows : [emptyMetricRow()],
   });
   if ($("indStudioCoreStatus")) {
-    $("indStudioCoreStatus").textContent = `CORE «${key}»: ${rows.length} métrica(s).`;
+    $("indStudioCoreStatus").textContent = `«${data.indicator?.nombre || key}»: ${rows.length} valor(es).`;
   }
   applyWorkspace();
 }
@@ -1973,14 +2662,14 @@ async function saveCoreIndicator() {
   await openCoreEditor(contract.clave);
   showOk(
     $("indStudioCoreFormOk"),
-    `Indicador «${contract.clave}» guardado en CORE. Ya puede generar el molde en Data Refresh Studio o crear una publicación.`
+    `Indicador «${contract.nombre || contract.clave}» guardado. Siguiente: crear su vista en el Atlas, o cargar sus valores en Actualización de datos.`
   );
 }
 
 function startPublicationFromCore() {
   const key = ($("fCoreClave")?.value || _editingCoreClave || "").trim();
-  if (!key) {
-    showErr($("indStudioCoreFormError"), "Guarde el indicador CORE antes de publicar el menú.");
+  if (!key || !_editingCoreClave) {
+    showErr($("indStudioCoreFormError"), "Primero guarde los datos del indicador.");
     return;
   }
   _workspace = "menu";
@@ -1996,7 +2685,10 @@ function startPublicationFromCore() {
     return;
   }
   openNewPublication();
-  if ($("fId")) $("fId").value = key;
+  if ($("fId")) {
+    $("fId").value = key;
+    delete $("fId").dataset.auto;
+  }
   if ($("fLabel") && !$("fLabel").value) $("fLabel").value = $("fCoreNombre")?.value || key;
   fillCorePickSelect(key);
   void refreshCorePickSummary();
@@ -2055,6 +2747,14 @@ async function onPublish(ev) {
     showErr($("indStudioFormError"), e.message || String(e));
     return;
   }
+  const vsk = String(ind.vigencia_source_key || "").trim();
+  if (!vsk) {
+    if (!confirmPublishWithoutNest("indicator")) {
+      showWizardStep(1);
+      $("fVigenciaSource")?.focus();
+      return;
+    }
+  }
   const { res, data } = await adminFetch("/api/indicators/admin/indicators", {
     method: "POST",
     body: JSON.stringify({ indicator: ind }),
@@ -2071,19 +2771,31 @@ async function onPublish(ev) {
   await loadMetaAndCatalog();
   _editingId = ind.id;
   openIndicator(ind.id);
+  const st = _statusById.get(ind.id);
+  const tail =
+    ind.enabled === false
+      ? "Está oculto (borrador): no aparece en el menú hasta marcar «Visible: Sí»."
+      : st && !st.has_data
+        ? "Aún no tiene valores: cárguelos en Actualización de datos y luego recargue el Atlas (F5)."
+        : "Recargue el Atlas (F5) para verlo.";
   showOk(
     $("indStudioFormOk"),
-    data?.core?.ok
-      ? `Publicado «${ind.id}» en el menú, enlazado a CORE «${data.core.clave}». Siguiente: Data Refresh Studio → molde → cargar → Ctrl+F5 en el Atlas.`
-      : data?.core_error
-        ? `Publicado «${ind.id}» en el menú; aviso CORE: ${data.core_error}`
-        : `Publicado «${ind.id}» en el menú. Recargue el Atlas (Ctrl+F5). Cargue valores en Data Refresh Studio.`
+    data?.core_error
+      ? `Publicado «${ind.label || ind.id}». Aviso: ${data.core_error}`
+      : `Publicado «${ind.label || ind.id}». ${tail}`
   );
 }
 
 async function onDelete() {
   if (!_editingId) return;
-  if (!window.confirm(`¿Eliminar indicador «${_editingId}» del catálogo?`)) return;
+  const cur = (_catalog?.indicators || []).find((x) => x.id === _editingId);
+  if (
+    !window.confirm(
+      `¿Quitar «${cur?.label || _editingId}» del menú del Atlas?\n\nLos valores cargados no se borran y puede recuperarlo desde «Versiones anteriores».`
+    )
+  ) {
+    return;
+  }
   const { res, data } = await adminFetch(
     `/api/indicators/admin/indicators/${encodeURIComponent(_editingId)}`,
     { method: "DELETE" }
@@ -2097,20 +2809,26 @@ async function onDelete() {
   $("indStudioForm").classList.add("d-none");
   $("indStudioFormEmpty").classList.remove("d-none");
   await loadMetaAndCatalog();
-  showOk($("indStudioFormOk"), "Eliminado. Recargue el Atlas.");
+  showOk($("indStudioFormOk"), "Eliminado del menú. Recargue el Atlas (F5).");
 }
 
 async function onPreview() {
-  const id = $("fId").value.trim() || _editingId;
-  if (!id) {
-    showErr($("indStudioFormError"), "Guarde el indicador antes de previsualizar, o indique un id existente.");
+  const pre = $("indStudioPreview");
+  if (pre && !pre.classList.contains("d-none")) {
+    pre.classList.add("d-none");
+    return;
+  }
+  let draft = null;
+  try {
+    draft = buildIndicatorFromForm();
+  } catch (e) {
+    showErr($("indStudioFormError"), e.message || String(e));
     return;
   }
   const { res, data } = await adminFetch("/api/indicators/admin/preview", {
     method: "POST",
-    body: JSON.stringify({ indicator_id: id, cve_mun: "001" }),
+    body: JSON.stringify({ indicator: draft, cve_mun: $("fPreviewMun")?.value || "001" }),
   });
-  const pre = $("indStudioPreview");
   pre.classList.remove("d-none");
   if (!res?.ok) {
     pre.textContent = JSON.stringify(data?.detail || data, null, 2);
@@ -2305,7 +3023,47 @@ function bindForm() {
     showErr($("indStudioFormError"));
     showWizardStep(wizardNav.getStep() + 1);
   });
-  $("fPreset")?.addEventListener("change", () => applyPresetFormVisibility());
+  $("fPreset")?.addEventListener("change", () => {
+    applyPresetFormVisibility();
+    ensurePresetMetricDefaults();
+    scheduleLivePreview(150);
+  });
+  $("fProfile")?.addEventListener("change", () => {
+    syncProfileForPreset();
+    scheduleLivePreview();
+  });
+  $("fColorsUseTheme")?.addEventListener("change", () => {
+    syncColorsUi();
+    scheduleLivePreview();
+  });
+  $("fColorsManualDark")?.addEventListener("change", () => syncColorsUi());
+  $("indStudioLivePreviewOpenBtn")?.addEventListener("click", () => void openPreviewModal());
+  document.querySelectorAll("[data-side-tab]").forEach((tab) => {
+    tab.addEventListener("click", () => setSideTab(tab.dataset.sideTab));
+  });
+  $("indStudioVersionsRefreshBtn")?.addEventListener("click", () => void loadCatalogVersions());
+  const stepFourPanel = document.querySelector('[data-wizard-step="4"]');
+  stepFourPanel?.addEventListener("change", (ev) => {
+    if (ev.target?.id === "fPreset" || ev.target?.id === "fProfile") return;
+    scheduleLivePreview();
+  });
+  $("indStudioColorsBlock")?.addEventListener("input", () => scheduleLivePreview(700));
+  $("fLabel")?.addEventListener("input", () => {
+    const idInp = $("fId");
+    if (!idInp || _editingId || idInp.readOnly || idInp.dataset.auto !== "1") return;
+    idInp.value = slugifyClave($("fLabel").value);
+  });
+  $("fId")?.addEventListener("input", () => {
+    delete $("fId").dataset.auto;
+  });
+  $("fCoreNombre")?.addEventListener("input", () => {
+    const c = $("fCoreClave");
+    if (!c || c.readOnly || c.dataset.auto !== "1") return;
+    c.value = slugifyClave($("fCoreNombre").value);
+  });
+  $("fCoreClave")?.addEventListener("input", () => {
+    delete $("fCoreClave").dataset.auto;
+  });
   $("fCompareEnabled")?.addEventListener("change", () => syncCompareAdvancedUi());
   $("fCompareTemporalEnable")?.addEventListener("change", () => syncCompareAdvancedUi());
   $("fCompareAdvancedToggle")?.addEventListener("click", () => toggleCompareAdvancedPanel());

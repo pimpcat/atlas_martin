@@ -13,6 +13,8 @@ import { mapLibreLayoutMinzoom } from "./visorMapZoom.js";
 
 /** @type {string[]} */
 let _lastWarnings = [];
+/** El catálogo se re-registra al entrar a cada vista; cada aviso se imprime una vez por sesión. */
+const _loggedWarnings = new Set();
 
 const DEFAULT_MINZOOM = {
   point: 14,
@@ -367,6 +369,8 @@ export function initVisorLabelsFromCatalog() {
 
   _lastWarnings = warnings;
   for (const msg of warnings) {
+    if (_loggedWarnings.has(msg)) continue;
+    _loggedWarnings.add(msg);
     console.warn("[visor-labels]", msg);
   }
 

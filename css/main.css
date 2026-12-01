@@ -412,14 +412,15 @@ html[data-theme="claro"] .menu-section{
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset;
 }
 html[data-theme="claro"] .menu-section button.section-toggle{
-  color: #0a1a28;
+  color: var(--text, #12344A);
 }
 html[data-theme="claro"] .menu-section-icon{
-  filter: brightness(0) invert(1);
-  opacity: 0.95;
+  /* Azul institucional #186791 — contraste en pills blancas / sidebar clara. */
+  filter: brightness(0) saturate(100%) invert(27%) sepia(62%) saturate(900%) hue-rotate(173deg) brightness(92%) contrast(95%);
+  opacity: 1;
 }
 html[data-theme="claro"] .menu-section .section-toggle .chev{
-  color: #0a1a28;
+  color: var(--text, #12344A);
 }
 html[data-theme="claro"] .menu-section.menu-section--expanded{
   background: rgba(255, 255, 255, 0.52);
@@ -1769,6 +1770,22 @@ html[data-theme="claro"] .leaflet-container .atlas-gfi-tooltip__nom {
   letter-spacing: 0;
 }
 
+/* Tema claro: el dorado #ffe39a era para fondo oscuro → ilegible sobre resaltado crema. */
+html[data-theme="claro"] .pobl-bar-row:hover .pobl-mun-name,
+html[data-theme="claro"] .pobl-bar-row:hover .pobl-bar-num {
+  color: rgba(var(--text-rgb), 0.96);
+}
+
+html[data-theme="claro"] .pobl-bar-row--hl .pobl-mun-name {
+  color: var(--text, #12344a);
+  text-shadow: none;
+  font-weight: 800;
+}
+
+html[data-theme="claro"] .pobl-bar-row--hl .pobl-mun-name::after {
+  color: #b8860b;
+}
+
 .pobl-bar-labels {
   display: flex;
   align-items: center;
@@ -2368,6 +2385,22 @@ html[data-theme="claro"] .crec-tbl-headers {
   color: #ffe39a;
 }
 
+html[data-theme="claro"] .crec-bar-row:hover .crec-mun-name,
+html[data-theme="claro"] .crec-bar-row:hover .crec-bar-num {
+  color: rgba(var(--text-rgb), 0.96);
+}
+
+html[data-theme="claro"] .crec-bar-row--hl .crec-mun-name,
+html[data-theme="claro"] .crec-bar-row--hl .crec-bar-num {
+  color: var(--text, #12344a);
+  text-shadow: none;
+  font-weight: 800;
+}
+
+html[data-theme="claro"] .crec-bar-row--hl .crec-mun-name::after {
+  color: #b8860b;
+}
+
 .crec-bar-row--hl:hover {
   filter: brightness(1.05);
   box-shadow:
@@ -2475,6 +2508,11 @@ html[data-theme="claro"] .crec-tbl-headers {
   color: #ffe39a;
   font-weight: 800;
   text-shadow: 0 0 6px rgba(255, 200, 80, 0.25);
+}
+
+html[data-theme="claro"] .crec-tbl-row--hl .crec-tbl-cell {
+  color: var(--text, #12344a);
+  text-shadow: none;
 }
 
 .crecimiento-viz-fuente {
@@ -4374,6 +4412,17 @@ html[data-theme="oscuro"] .superficie-agricultura-viz-foot {
   letter-spacing: 0;
 }
 
+html[data-theme="claro"] .um-tbl-row--hl .um-tbl-cell,
+html[data-theme="claro"] .um-tbl-row--mid .um-tbl-cell {
+  color: var(--text, #12344a);
+  text-shadow: none;
+}
+
+html[data-theme="claro"] .um-tbl-row--hl .um-tbl-cell:first-child::after,
+html[data-theme="claro"] .um-tbl-row--mid .um-tbl-cell:first-child::after {
+  color: #b8860b;
+}
+
 .unimed-viz-pie {
   font-size: clamp(9.5px, 0.65vw, 12px);
   line-height: 1.35;
@@ -4758,6 +4807,19 @@ html[data-theme="claro"] .ind-rank-badge {
   text-shadow: 0 0 8px rgba(255, 200, 80, 0.35);
 }
 
+html[data-theme="claro"] .nacim-tbl-row--hl .nacim-tbl-name,
+html[data-theme="claro"] .nacim-tbl-row--hl .nacim-tbl-val,
+html[data-theme="claro"] .nacim-tbl-row--mid .nacim-tbl-name,
+html[data-theme="claro"] .nacim-tbl-row--mid .nacim-tbl-val {
+  color: var(--text, #12344a);
+  text-shadow: none;
+}
+
+html[data-theme="claro"] .nacim-tbl-row--hl .nacim-tbl-name::after,
+html[data-theme="claro"] .nacim-tbl-row--mid .nacim-tbl-name::after {
+  color: #b8860b;
+}
+
 .nacim-tbl-row--hl .nacim-tbl-name::after,
 .nacim-tbl-row--mid .nacim-tbl-name::after {
   content: " ●";
@@ -4935,6 +4997,22 @@ html[data-theme="claro"] .atlas-basemap-ctrl__btn {
 html[data-theme="claro"] .atlas-basemap-ctrl__btn.is-active {
   background: var(--active-control-bg);
   color: #fff;
+}
+
+.atlas-basemap-ctrl__select {
+  border: none;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  max-width: 220px;
+  cursor: pointer;
+  background: rgba(15, 27, 51, 0.94);
+  color: rgba(236, 241, 248, 0.95);
+}
+
+html[data-theme="claro"] .atlas-basemap-ctrl__select {
+  background: rgba(255, 255, 255, 0.96);
+  color: rgba(0, 40, 55, 0.9);
 }
 
 /* Zoom / centrar municipio (Datos geográficos, visor, etc.) */
@@ -7492,6 +7570,243 @@ html[data-theme="claro"] .ind-studio-meta-chip.is-on {
 html[data-theme="claro"] .ind-studio-meta-nota {
   background: rgba(255, 251, 235, 0.65);
   border-color: rgba(217, 119, 6, 0.2) !important;
+}
+
+/* Galería de tipos de gráfica */
+.ind-studio-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.ind-studio-gallery__card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.5rem 0.6rem;
+  text-align: left;
+  color: inherit;
+  background: rgba(15, 27, 45, 0.35);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 0.5rem;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ind-studio-gallery__card:hover,
+.ind-studio-gallery__card:focus-visible {
+  border-color: rgba(45, 189, 181, 0.8);
+}
+
+.ind-studio-gallery__card.is-active {
+  border-color: #2dbdb5;
+  background: rgba(45, 189, 181, 0.14);
+  box-shadow: 0 0 0 2px rgba(45, 189, 181, 0.35);
+}
+
+.ind-studio-gallery__svg {
+  width: 100%;
+  height: 2.6rem;
+  fill: rgba(148, 163, 184, 0.75);
+}
+
+.ind-studio-gallery__svg .hl {
+  fill: #2dbdb5;
+}
+
+.ind-studio-gallery__svg .t {
+  fill: rgba(148, 163, 184, 0.4);
+}
+
+.ind-studio-gallery__title {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.ind-studio-gallery__ideal {
+  font-size: 0.72rem;
+  opacity: 0.75;
+  line-height: 1.25;
+}
+
+html[data-theme="claro"] .ind-studio-gallery__card {
+  background: #fff;
+  border-color: rgba(100, 116, 139, 0.35);
+}
+
+html[data-theme="claro"] .ind-studio-gallery__card.is-active {
+  background: rgba(13, 138, 138, 0.08);
+  border-color: #0d8a8a;
+  box-shadow: 0 0 0 2px rgba(13, 138, 138, 0.25);
+}
+
+html[data-theme="claro"] .ind-studio-gallery__svg {
+  fill: rgba(71, 85, 105, 0.6);
+}
+
+html[data-theme="claro"] .ind-studio-gallery__svg .hl {
+  fill: #0d8a8a;
+}
+
+html[data-theme="claro"] .ind-studio-gallery__svg .t {
+  fill: rgba(71, 85, 105, 0.28);
+}
+
+/* Casillas que sustituyen al select múltiple */
+.ind-studio-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  padding: 0.35rem 0.1rem;
+}
+
+.ind-studio-checklist__item {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+/* Colores: el tema oscuro solo se muestra si se ajusta a mano */
+#indStudioColorsCustom:not(.is-manual-dark) .ind-studio-dark-color {
+  display: none !important;
+}
+
+/* Vista previa: barra en el formulario + ventana que imita la tarjeta del Atlas */
+.ind-studio-live-preview-card {
+  border-color: rgba(45, 189, 181, 0.35) !important;
+}
+
+body.ind-studio-pv-open {
+  overflow: hidden;
+}
+
+.ind-studio-pv-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ind-studio-pv-modal.d-none {
+  display: none !important;
+}
+
+.ind-studio-pv-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.6);
+}
+
+.ind-studio-pv-dialog {
+  position: relative;
+  width: min(96vw, 1600px);
+  height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem 0.9rem 0.9rem;
+  border-radius: 0.75rem;
+  background: #0f1b2d;
+  color: #e2e8f0;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme="claro"] .ind-studio-pv-dialog {
+  background: #f8fafc;
+  color: #1e293b;
+}
+
+.ind-studio-pv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.ind-studio-pv-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.ind-studio-pv-frame {
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  display: flex;
+  flex-direction: column;
+  transition: max-width 0.2s ease;
+}
+
+.ind-studio-pv-frame[data-size="laptop"] {
+  max-width: 1180px;
+}
+
+.ind-studio-pv-frame[data-size="tablet"] {
+  max-width: 780px;
+}
+
+.ind-studio-pv-frame > .card-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Pestañas de la columna izquierda */
+.ind-studio-side-tabs {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border-radius: 0.5rem;
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.ind-studio-side-tab {
+  flex: 1;
+  border: 0;
+  border-radius: 0.4rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.8rem;
+  color: inherit;
+  background: transparent;
+  opacity: 0.8;
+}
+
+.ind-studio-side-tab:hover {
+  opacity: 1;
+}
+
+.ind-studio-side-tab.is-active {
+  opacity: 1;
+  font-weight: 600;
+  background: rgba(45, 189, 181, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(45, 189, 181, 0.55);
+}
+
+html[data-theme="claro"] .ind-studio-side-tab.is-active {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(13, 138, 138, 0.45);
+}
+
+.ind-studio-side-scroll {
+  max-height: 60vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.ind-studio-advanced > summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  opacity: 0.8;
 }
 
 .ind-studio-audit-table {
@@ -10446,6 +10761,95 @@ html[data-theme="claro"] .indicator-meta-row {
 
 html[data-theme="claro"] .indicator-meta-placeholder {
   color: rgba(146, 64, 14, 0.55);
+}
+
+/* Edición de ficha técnica desde el Atlas (solo sesión admin) */
+.indicator-meta-panel.is-editing {
+  width: min(32rem, calc(100% - 1.5rem));
+  max-height: min(85vh, 48rem);
+}
+
+.indicator-meta-admin {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed rgba(245, 158, 11, 0.3);
+}
+
+.indicator-meta-edit-btn {
+  color: #1f2937;
+  background: #fbbf24;
+  border-color: #f59e0b;
+  font-weight: 600;
+}
+
+.indicator-meta-edit-btn:hover,
+.indicator-meta-edit-btn:focus-visible {
+  background: #f59e0b;
+  color: #111827;
+}
+
+.indicator-meta-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.indicator-meta-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.indicator-meta-edit .form-control {
+  font-size: 0.82rem;
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+.indicator-meta-edit .form-control:focus {
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 0.15rem rgba(251, 191, 36, 0.25);
+}
+
+.indicator-meta-edit-notas {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.indicator-meta-edit-nota {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr auto;
+  gap: 0.35rem;
+  align-items: start;
+}
+
+.indicator-meta-add-nota {
+  align-self: flex-start;
+  color: #fbbf24;
+  font-size: 0.8rem;
+}
+
+.indicator-meta-edit-status.is-error {
+  color: #fca5a5;
+}
+
+html[data-theme="claro"] .indicator-meta-edit .form-control {
+  color: #1f2937;
+  background: #fff;
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+html[data-theme="claro"] .indicator-meta-add-nota {
+  color: #b45309;
+}
+
+html[data-theme="claro"] .indicator-meta-edit-status.is-error {
+  color: #b91c1c;
 }
 
 /* --- Indicadores data-driven (templates genéricos desde catálogo) --- */

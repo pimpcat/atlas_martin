@@ -44,8 +44,25 @@ export const NAV_GROUPS = [
         href: "./grosig-studio-v2.html?view=data-refresh",
         v2Native: true,
       },
+      {
+        id: "vigencia",
+        label: "Vigencia de insumos",
+        href: "./grosig-studio-v2.html?view=vigencia",
+        v2Native: true,
+      },
+      {
+        id: "amigo-inbox",
+        label: "Actualización automática",
+        href: "./grosig-studio-v2.html?view=amigo-inbox",
+        v2Native: true,
+      },
+      {
+        id: "inegi-watcher",
+        label: "Vigilancia INEGI",
+        href: "./grosig-studio-v2.html?view=inegi-watcher",
+        v2Native: true,
+      },
       { id: "backup", label: "Studio Respaldo", href: "./grosig-studio-v2.html?view=backup", v2Native: true },
-      { id: "atlas", label: "Atlas (portal)", href: "./index.html", legacy: true, external: true },
     ],
   },
   {

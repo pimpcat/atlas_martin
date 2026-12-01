@@ -12,6 +12,7 @@ const STUDIO_LINKS = [
   { id: "cartography", href: "./cartography-studio.html", label: "Cartography" },
   { id: "theme", href: "./theme-studio.html", label: "Theme" },
   { id: "data-refresh", href: "./data-refresh-studio.html", label: "Data Refresh" },
+  { id: "vigencia", href: "./grosig-studio-v2.html?view=vigencia", label: "Vigencia" },
   { id: "backup", href: "./backup-studio.html", label: "Backup" },
   { id: "atlas", href: "./index.html", label: "Atlas" },
 ];

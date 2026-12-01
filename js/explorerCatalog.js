@@ -41,7 +41,47 @@ function normalizeCatalog(raw) {
         sel.fill_opacity ?? base.municipio_seleccionado.fill_opacity
       ),
     },
+    home_view: normalizeHomeView(raw?.home_view),
   };
+}
+
+function normalizeBox(v) {
+  if (!Array.isArray(v) || v.length !== 4) return null;
+  const [w, s, e, n] = v.map(Number);
+  if (![w, s, e, n].every(Number.isFinite)) return null;
+  if (!(w >= -180 && w < e && e <= 180 && s >= -90 && s < n && n <= 90)) return null;
+  return [w, s, e, n];
+}
+
+function normalizeHomeView(raw) {
+  const entidad = normalizeBox(raw?.entidad);
+  const pais = normalizeBox(raw?.pais);
+  const fixed = raw?.mode === "fixed" && Boolean(entidad || pais);
+  return {
+    mode: fixed ? "fixed" : "auto",
+    entidad,
+    pais,
+    entidad_cve: String(raw?.entidad_cve || ""),
+  };
+}
+
+/**
+ * Recuadro fijo de la vista inicial (Explorer Studio → Vista inicial), o null si es automática.
+ * Nacional: solo el recuadro del país (al elegir entidad, la vista es automática).
+ * Estatal: solo el del estado.
+ * @param {{ national: boolean, countryView: boolean, cveEnt?: string }} ctx
+ * @returns {[[number, number], [number, number]] | null}
+ */
+export function getExplorerFixedHomeBounds({ national, countryView, cveEnt = "" }) {
+  const hv = _catalog?.home_view;
+  if (!hv || hv.mode !== "fixed") return null;
+  let box = null;
+  if (national) {
+    box = countryView ? hv.pais : null;
+  } else if (hv.entidad && (!hv.entidad_cve || !cveEnt || hv.entidad_cve === cveEnt)) {
+    box = hv.entidad;
+  }
+  return box ? [[box[0], box[1]], [box[2], box[3]]] : null;
 }
 
 export function getExplorerStyleCached() {

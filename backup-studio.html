@@ -23,7 +23,7 @@
         <div class="card-body p-4">
           <h1 class="h5 mb-1">Backup Studio</h1>
           <p class="small text-muted mb-3">
-            Respaldo local: dumps PostgreSQL + configuración (MBTiles opcional).
+            Respaldo local: bases AMIGO + Cartografía, configuración y plantillas (MBTiles opcional).
           </p>
           <form id="bkLoginForm" class="d-grid gap-3">
             <div>
@@ -63,24 +63,10 @@
           <div class="card shadow-sm visor-studio-card">
             <div class="card-header fw-semibold">Crear respaldo</div>
             <div class="card-body">
-              <div class="form-check mb-2">
-                <input class="form-check-input" type="checkbox" id="bkAtlas" checked />
-                <label class="form-check-label" for="bkAtlas">Base <code>atlas</code> (pg_dump)</label>
-              </div>
-              <div class="form-check mb-2">
-                <input class="form-check-input" type="checkbox" id="bkCarto" checked />
-                <label class="form-check-label" for="bkCarto">Base <code>GroSIG_Cartography</code></label>
-              </div>
-              <div class="form-check mb-2">
-                <input class="form-check-input" type="checkbox" id="bkConfig" checked />
-                <label class="form-check-label" for="bkConfig">Configuración (catálogos + martin.yaml sanitizado)</label>
-              </div>
-              <div class="form-check mb-3">
-                <input class="form-check-input" type="checkbox" id="bkMbtiles" />
-                <label class="form-check-label" for="bkMbtiles">
-                  MBTiles (opcional, async; puede ser muy grande)
-                </label>
-              </div>
+              <div class="small fw-semibold text-muted mb-1">Bases de datos (pg_restore)</div>
+              <div id="bkDbComponents" class="mb-3"><p class="small text-muted mb-0">Cargando…</p></div>
+              <div class="small fw-semibold text-muted mb-1">Archivos</div>
+              <div id="bkFileComponents" class="mb-3"></div>
               <p class="small text-muted" id="bkMetaHint">—</p>
               <button type="button" class="btn btn-primary btn-sm" id="bkCreateBtn">Crear respaldo</button>
               <div id="bkCreateMsg" class="small mt-2"></div>

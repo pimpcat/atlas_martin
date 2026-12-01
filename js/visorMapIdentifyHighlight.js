@@ -206,11 +206,43 @@ export function prefetchIdentifyGeometry(map, mapFeature, layerId, point, onRead
     });
 }
 
-/** Crea capas de resaltado en idle para evitar costo en el primer clic. */
+/**
+ * Reintenta addLayer/setData sin esperar teselas del basemap.
+ * Ojo: map.isStyleLoaded() en MapLibre puede quedar false mientras el WMTS
+ * INEGI sigue bajando tiles → no usarlo como candado del resaltado.
+ */
+function whenStyleReadyForLayers(map, fn, attempts = 0) {
+  if (!map || typeof fn !== "function") return;
+  let ok = false;
+  try {
+    ok = Boolean(fn());
+  } catch (err) {
+    const msg = String(err?.message || err || "");
+    // Solo reintentar si el estilo aún no admite mutaciones.
+    if (!/style|load|not done/i.test(msg) && attempts > 2) {
+      console.warn("[visorMapIdentify] style-ready:", err);
+      return;
+    }
+  }
+  if (ok) return;
+  if (attempts >= 40) return;
+  const retry = () => whenStyleReadyForLayers(map, fn, attempts + 1);
+  if (attempts === 0) {
+    try {
+      map.once("style.load", retry);
+      map.once("styledata", retry);
+    } catch {
+      /* noop */
+    }
+  }
+  setTimeout(retry, 50);
+}
+
+/** Precarga capas de resaltado sin esperar a que el basemap termine de pintar. */
 export function warmIdentifyHighlightLayers(map) {
   if (!map) return;
   if (ensureHighlightLayers(map)) return;
-  map.once("idle", () => ensureHighlightLayers(map));
+  whenStyleReadyForLayers(map, () => ensureHighlightLayers(map));
 }
 
 function isPolygonGeometry(feature) {
@@ -535,187 +567,192 @@ function stackHighlightLayers(map, feature, layerId) {
 }
 
 function ensureHighlightLayers(map) {
-  if (!map?.isStyleLoaded?.()) return false;
+  // No gatear con isStyleLoaded(): con basemap INEGI eso espera tiles y retrasa el cyan.
+  if (!map?.getStyle?.()) return false;
 
-  if (!map.getSource(SOURCE_ID)) {
-    map.addSource(SOURCE_ID, { type: "geojson", data: EMPTY_FC });
+  try {
+    if (!map.getSource(SOURCE_ID)) {
+      map.addSource(SOURCE_ID, { type: "geojson", data: EMPTY_FC });
+    }
+
+    const beforeId = findInsertBefore(map);
+
+    if (!map.getLayer(LAYER_FILL)) {
+      map.addLayer(
+        {
+          id: LAYER_FILL,
+          type: "fill",
+          source: SOURCE_ID,
+          filter: POLYGON_FILTER,
+          paint: {
+            "fill-color": IDENTIFY_FILL,
+            "fill-opacity": 0.38,
+          },
+        },
+        beforeId,
+      );
+    }
+
+    if (!map.getLayer(LAYER_POLY_LINE_HALO)) {
+      map.addLayer(
+        {
+          id: LAYER_POLY_LINE_HALO,
+          type: "line",
+          source: SOURCE_ID,
+          filter: POLYGON_FILTER,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": IDENTIFY_POLY_LINE_HALO,
+            "line-width": 4,
+            "line-opacity": 0.85,
+          },
+        },
+        beforeId,
+      );
+    }
+
+    if (!map.getLayer(LAYER_POLY_LINE)) {
+      map.addLayer(
+        {
+          id: LAYER_POLY_LINE,
+          type: "line",
+          source: SOURCE_ID,
+          filter: POLYGON_FILTER,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": IDENTIFY_POLY_LINE,
+            "line-width": 2,
+          },
+        },
+        beforeId,
+      );
+    }
+
+    if (!map.getLayer(LAYER_LINE_HALO)) {
+      map.addLayer(
+        {
+          id: LAYER_LINE_HALO,
+          type: "line",
+          source: SOURCE_ID,
+          filter: LINE_FILTER,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": IDENTIFY_LINE_HALO,
+            "line-width": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              8,
+              6,
+              12,
+              10,
+              16,
+              14,
+              20,
+              18,
+            ],
+            "line-opacity": 0.9,
+          },
+        },
+        beforeId,
+      );
+    }
+
+    if (!map.getLayer(LAYER_LINE)) {
+      map.addLayer(
+        {
+          id: LAYER_LINE,
+          type: "line",
+          source: SOURCE_ID,
+          filter: LINE_FILTER,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": IDENTIFY_LINE,
+            "line-width": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              8,
+              3,
+              12,
+              5,
+              16,
+              7,
+              20,
+              9,
+            ],
+          },
+        },
+        beforeId,
+      );
+    }
+
+    if (!map.getLayer(LAYER_CIRCLE)) {
+      map.addLayer(
+        {
+          id: LAYER_CIRCLE,
+          type: "circle",
+          source: SOURCE_ID,
+          filter: POINT_FILTER,
+          layout: { visibility: "none" },
+          paint: {
+            "circle-color": IDENTIFY_POINT,
+            "circle-radius": 10,
+            "circle-stroke-color": IDENTIFY_POINT_STROKE,
+            "circle-stroke-width": 2.5,
+            "circle-opacity": 0.92,
+          },
+        },
+        beforeId,
+      );
+    }
+
+    if (!map.getLayer(LAYER_SYMBOL_HALO)) {
+      map.addLayer(
+        {
+          id: LAYER_SYMBOL_HALO,
+          type: "symbol",
+          source: SOURCE_ID,
+          filter: POINT_FILTER,
+          layout: {
+            visibility: "none",
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+          },
+          paint: {
+            "icon-halo-color": IDENTIFY_LINE_HALO,
+            "icon-halo-width": 5,
+            "icon-opacity": 0.05,
+          },
+        },
+        beforeId,
+      );
+    }
+
+    if (!map.getLayer(LAYER_SYMBOL)) {
+      map.addLayer(
+        {
+          id: LAYER_SYMBOL,
+          type: "symbol",
+          source: SOURCE_ID,
+          filter: POINT_FILTER,
+          layout: {
+            visibility: "none",
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+          },
+          paint: {
+            "icon-opacity": 1,
+          },
+        },
+        beforeId,
+      );
+    }
+
+    return Boolean(map.getSource(SOURCE_ID));
+  } catch {
+    return false;
   }
-
-  const beforeId = findInsertBefore(map);
-
-  if (!map.getLayer(LAYER_FILL)) {
-    map.addLayer(
-      {
-        id: LAYER_FILL,
-        type: "fill",
-        source: SOURCE_ID,
-        filter: POLYGON_FILTER,
-        paint: {
-          "fill-color": IDENTIFY_FILL,
-          "fill-opacity": 0.38,
-        },
-      },
-      beforeId,
-    );
-  }
-
-  if (!map.getLayer(LAYER_POLY_LINE_HALO)) {
-    map.addLayer(
-      {
-        id: LAYER_POLY_LINE_HALO,
-        type: "line",
-        source: SOURCE_ID,
-        filter: POLYGON_FILTER,
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-color": IDENTIFY_POLY_LINE_HALO,
-          "line-width": 4,
-          "line-opacity": 0.85,
-        },
-      },
-      beforeId,
-    );
-  }
-
-  if (!map.getLayer(LAYER_POLY_LINE)) {
-    map.addLayer(
-      {
-        id: LAYER_POLY_LINE,
-        type: "line",
-        source: SOURCE_ID,
-        filter: POLYGON_FILTER,
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-color": IDENTIFY_POLY_LINE,
-          "line-width": 2,
-        },
-      },
-      beforeId,
-    );
-  }
-
-  if (!map.getLayer(LAYER_LINE_HALO)) {
-    map.addLayer(
-      {
-        id: LAYER_LINE_HALO,
-        type: "line",
-        source: SOURCE_ID,
-        filter: LINE_FILTER,
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-color": IDENTIFY_LINE_HALO,
-          "line-width": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            8,
-            6,
-            12,
-            10,
-            16,
-            14,
-            20,
-            18,
-          ],
-          "line-opacity": 0.9,
-        },
-      },
-      beforeId,
-    );
-  }
-
-  if (!map.getLayer(LAYER_LINE)) {
-    map.addLayer(
-      {
-        id: LAYER_LINE,
-        type: "line",
-        source: SOURCE_ID,
-        filter: LINE_FILTER,
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-color": IDENTIFY_LINE,
-          "line-width": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            8,
-            3,
-            12,
-            5,
-            16,
-            7,
-            20,
-            9,
-          ],
-        },
-      },
-      beforeId,
-    );
-  }
-
-  if (!map.getLayer(LAYER_CIRCLE)) {
-    map.addLayer(
-      {
-        id: LAYER_CIRCLE,
-        type: "circle",
-        source: SOURCE_ID,
-        filter: POINT_FILTER,
-        layout: { visibility: "none" },
-        paint: {
-          "circle-color": IDENTIFY_POINT,
-          "circle-radius": 10,
-          "circle-stroke-color": IDENTIFY_POINT_STROKE,
-          "circle-stroke-width": 2.5,
-          "circle-opacity": 0.92,
-        },
-      },
-      beforeId,
-    );
-  }
-
-  if (!map.getLayer(LAYER_SYMBOL_HALO)) {
-    map.addLayer(
-      {
-        id: LAYER_SYMBOL_HALO,
-        type: "symbol",
-        source: SOURCE_ID,
-        filter: POINT_FILTER,
-        layout: {
-          visibility: "none",
-          "icon-allow-overlap": true,
-          "icon-ignore-placement": true,
-        },
-        paint: {
-          "icon-halo-color": IDENTIFY_LINE_HALO,
-          "icon-halo-width": 5,
-          "icon-opacity": 0.05,
-        },
-      },
-      beforeId,
-    );
-  }
-
-  if (!map.getLayer(LAYER_SYMBOL)) {
-    map.addLayer(
-      {
-        id: LAYER_SYMBOL,
-        type: "symbol",
-        source: SOURCE_ID,
-        filter: POINT_FILTER,
-        layout: {
-          visibility: "none",
-          "icon-allow-overlap": true,
-          "icon-ignore-placement": true,
-        },
-        paint: {
-          "icon-opacity": 1,
-        },
-      },
-      beforeId,
-    );
-  }
-
-  return Boolean(map.getSource(SOURCE_ID));
 }
 
 function setHighlightData(map, feature, layerId) {
@@ -746,7 +783,8 @@ function setHighlightData(map, feature, layerId) {
     map.getSource(SOURCE_ID)?.setData(data);
     return;
   }
-  map.once("idle", () => commit());
+  // Nunca idle aquí: basemap INEGI puede tardar minutos en “idle” tras un zoom.
+  whenStyleReadyForLayers(map, () => commit());
 }
 
 /** Muestra el resaltado del feature identificado (PostGIS para polígonos; tesela solo puntos/líneas). */
@@ -779,11 +817,14 @@ export function showIdentifyHighlight(map, mapFeature, layerId, point, onRefined
     return;
   }
 
-  // Polígonos: nunca resaltar fragmento de tesela MVT (rectángulo recortado).
+  // Polígonos: preview inmediato (MVT/panel) para no esperar basemap ni PostGIS;
+  // PostGIS refina la geometría completa cuando llega.
   if (catalogPoly) {
-    if (opts.allowFeatureGeom && mapFeature.geometry) {
-      finish(mapFeature);
-    }
+    const provisional =
+      (opts.allowFeatureGeom && mapFeature.geometry && mapFeature) ||
+      (opts.provisionalGeom && resolved.geometry && resolved) ||
+      null;
+    if (provisional) finish(provisional);
     fetchFullGeometry(apiLayer, gid, extras)
       .then((full) => {
         if (gen !== _fetchGen) return;

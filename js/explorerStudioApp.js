@@ -3,6 +3,7 @@
  * Reutiliza sesión JWT de Visor Studio (studioShell).
  */
 import { adminFetch } from "./visorAdminAuth.js";
+import { apiUrl } from "./atlasConfig.js";
 import {
   createStudioShell,
   setStudioStatus,
@@ -28,6 +29,85 @@ const FALLBACK_DEFAULTS = {
 
 let _catalog = null;
 let _defaults = FALLBACK_DEFAULTS;
+/** Vista inicial del mapa (home_view) en edición. */
+let _homeView = { mode: "auto", entidad: null, pais: null, entidad_cve: "" };
+
+function fmtBox(b) {
+  return Array.isArray(b) && b.length === 4 ? b.map((v) => Number(v).toFixed(4)).join(", ") : "—";
+}
+
+/** @type {boolean|null} despliegue nacional (null = no se pudo leer: se muestran ambas filas). */
+let _national = null;
+
+async function loadDeploymentMode() {
+  try {
+    const res = await fetch(apiUrl("/api/amigo/config"), { cache: "no-store" });
+    const data = res.ok ? await res.json() : null;
+    _national = data?.ok ? String(data.deployment_mode || "").toLowerCase() === "nacional" : null;
+  } catch {
+    _national = null;
+  }
+}
+
+/** Recuadro que usa este despliegue: país (nacional) o estado (estatal). */
+function relevantBox() {
+  if (_national === true) return _homeView.pais;
+  if (_national === false) return _homeView.entidad;
+  return _homeView.entidad || _homeView.pais;
+}
+
+function renderHomeView() {
+  const fixed = _homeView.mode === "fixed";
+  const rowEnt = $("fHomeRowEntidad");
+  if (rowEnt) rowEnt.hidden = _national === true;
+  const rowPais = $("fHomeRowPais");
+  if (rowPais) rowPais.hidden = _national === false;
+  const help = $("fHomeHelp");
+  if (help) {
+    const who =
+      _national === true
+        ? "Portal <strong>nacional</strong>: se fija el encuadre del <strong>país</strong> al abrir; al elegir una entidad, la vista se calcula automáticamente."
+        : _national === false
+          ? "Portal <strong>estatal</strong>: se fija el encuadre del <strong>estado</strong>."
+          : "No se pudo leer el tipo de despliegue: el portal estatal usa el del estado y el nacional el del país.";
+    help.innerHTML = `${who} Recuadro en grados (oeste, sur, este, norte); el mapa lo encuadra completo en cualquier tamaño de pantalla.`;
+  }
+  const auto = $("fHomeModeAuto");
+  const fix = $("fHomeModeFixed");
+  if (auto) auto.checked = !fixed;
+  if (fix) fix.checked = fixed;
+  const ent = $("fHomeEntidadTxt");
+  if (ent) {
+    ent.textContent =
+      fmtBox(_homeView.entidad) + (_homeView.entidad && _homeView.entidad_cve ? `  (entidad ${_homeView.entidad_cve})` : "");
+  }
+  const pais = $("fHomePaisTxt");
+  if (pais) pais.textContent = fmtBox(_homeView.pais);
+  const clrEnt = $("fHomeClearEntidad");
+  if (clrEnt) clrEnt.hidden = !_homeView.entidad;
+  const clrPais = $("fHomeClearPais");
+  if (clrPais) clrPais.hidden = !_homeView.pais;
+}
+
+async function computeHomeBox(scope) {
+  setMsg(scope === "pais" ? "Calculando recuadro del país…" : "Calculando recuadro del estado…", true);
+  const { res, data } = await adminFetch("/api/explorer/admin/home-view/compute", {
+    method: "POST",
+    body: JSON.stringify({ scope }),
+  });
+  if (!res?.ok) {
+    setMsg(data?.detail?.message || data?.message || "No se pudo calcular el recuadro", false);
+    return;
+  }
+  if (scope === "pais") {
+    _homeView.pais = data.bounds;
+  } else {
+    _homeView.entidad = data.bounds;
+    _homeView.entidad_cve = data.cve_ent || "";
+  }
+  renderHomeView();
+  setMsg("Recuadro calculado (aún no publicado).", true);
+}
 
 function setMsg(msg, ok = true) {
   setStudioStatus("explorerStudioMsg", msg, ok);
@@ -70,6 +150,7 @@ function readForm() {
         _defaults?.municipio_seleccionado?.fill_opacity ??
         0.42,
     },
+    home_view: { ..._homeView },
   };
 }
 
@@ -121,7 +202,7 @@ export function resetExplorerStudioUiRoot() {
 }
 
 async function loadCatalog() {
-  const res = await adminFetch("/api/explorer/admin/catalog");
+  const [res] = await Promise.all([adminFetch("/api/explorer/admin/catalog"), loadDeploymentMode()]);
   if (!res.res?.ok) {
     throw new Error(
       res.data?.detail?.message || res.data?.message || "No se pudo cargar el catálogo"
@@ -129,11 +210,22 @@ async function loadCatalog() {
   }
   _catalog = res.data.catalog || FALLBACK_DEFAULTS;
   _defaults = res.data.defaults || FALLBACK_DEFAULTS;
+  _homeView = { mode: "auto", entidad: null, pais: null, entidad_cve: "", ...(_catalog.home_view || {}) };
   fillForm(_catalog);
+  renderHomeView();
 }
 
 async function publish(ev) {
   ev?.preventDefault();
+  if (_homeView.mode === "fixed" && !relevantBox()) {
+    setMsg(
+      _national === true
+        ? "Vista fija: pulse «Calcular del país» antes de publicar."
+        : "Vista fija: pulse «Calcular del estado» antes de publicar.",
+      false,
+    );
+    return;
+  }
   const catalog = readForm();
   setMsg("Publicando…", true);
   const { res, data } = await adminFetch("/api/explorer/admin/catalog", {
@@ -150,7 +242,9 @@ async function publish(ev) {
     return;
   }
   _catalog = data.catalog || catalog;
+  _homeView = { ..._homeView, ...(_catalog.home_view || {}) };
   fillForm(_catalog);
+  renderHomeView();
   setMsg("Publicado. Recargue el Atlas para ver el Explorador.", true);
 }
 
@@ -167,6 +261,22 @@ function wireExplorerStudioUi() {
       $(id)?.addEventListener("input", updatePreview);
     }
   );
+  ["fHomeModeAuto", "fHomeModeFixed"].forEach((id) => {
+    $(id)?.addEventListener("change", (ev) => {
+      if (ev.target.checked) _homeView.mode = ev.target.value === "fixed" ? "fixed" : "auto";
+    });
+  });
+  $("fHomeCalcEntidad")?.addEventListener("click", () => void computeHomeBox("entidad"));
+  $("fHomeCalcPais")?.addEventListener("click", () => void computeHomeBox("pais"));
+  $("fHomeClearEntidad")?.addEventListener("click", () => {
+    _homeView.entidad = null;
+    _homeView.entidad_cve = "";
+    renderHomeView();
+  });
+  $("fHomeClearPais")?.addEventListener("click", () => {
+    _homeView.pais = null;
+    renderHomeView();
+  });
 }
 
 /** Shell v2 — enlazar UI tras montar panel en #gs2StudioMount */

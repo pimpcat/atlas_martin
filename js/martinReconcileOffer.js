@@ -1,6 +1,6 @@
 /**
  * Ofrece reconcile Martin confirmado (vistas tiles shared/filtered).
- * Usado tras import SHP Visor y Apply geo de Data Refresh.
+ * Usado tras import SHP Visor, Apply geo de Data Refresh y Apply de bandeja AMIGO.
  */
 import { adminFetch } from "./visorAdminAuth.js";
 

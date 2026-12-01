@@ -128,9 +128,12 @@ function renderStatusBadge(label, tone) {
   return `<span class="gs2-status ${cls}">${escapeHtml(label)}</span>`;
 }
 
-function renderHealthItem(name, tone, detail) {
+function renderHealthItem(name, tone, detail, href) {
+  const label = href
+    ? `<a class="gs2-health-item__label" href="${escapeHtml(href)}">${escapeHtml(name)}</a>`
+    : `<div class="gs2-health-item__label">${escapeHtml(name)}</div>`;
   return `<div class="gs2-health-item">
-    <div class="gs2-health-item__label">${escapeHtml(name)}</div>
+    ${label}
     ${renderStatusBadge(tone === "success" ? "Operacional" : tone === "warning" ? "Degradado" : "No disponible", tone)}
     ${detail ? `<div class="gs2-health-item__detail">${escapeHtml(detail)}</div>` : ""}
   </div>`;
@@ -227,11 +230,12 @@ async function loadSystemHealth() {
 
   grid.innerHTML = `<span class="gs2-status gs2-status--muted">Comprobando…</span>`;
 
-  const [atlas, amigo, geo, cartoProbe] = await Promise.all([
+  const [atlas, amigo, geo, cartoProbe, inegiWatcher] = await Promise.all([
     probeJson("/api/health"),
     probeJson("/api/amigo/health"),
     probeJson("/api/geography-context/health"),
     probeCartographyHealth({ force: true }),
+    probeJson("/api/inegi-watcher/health"),
   ]);
 
   const atlasOk = Boolean(atlas.ok && atlas.data?.ok !== false);
@@ -247,6 +251,24 @@ async function loadSystemHealth() {
       ? "warning"
       : "success"
     : "danger";
+
+  const iwData = inegiWatcher.data || {};
+  const iwReachable = Boolean(inegiWatcher.ok);
+  const iwStatus = String(iwData.status || (iwReachable ? "unknown" : "error"));
+  let iwTone = "success";
+  if (!iwReachable || iwStatus === "error") iwTone = "danger";
+  else if (iwStatus === "new_edition" || iwStatus === "empty" || iwStatus === "never_run")
+    iwTone = "warning";
+  else if (iwStatus === "disabled") iwTone = "warning";
+  const iwDetail = iwReachable
+    ? [
+        iwData.message || iwStatus,
+        iwData.is_new ? "novedad detectada" : null,
+        iwData.last_run_at ? `corrida ${formatTs(iwData.last_run_at)}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : `HTTP ${inegiWatcher.status || "apagado"}`;
 
   const items = [
     renderHealthItem(
@@ -273,12 +295,22 @@ async function loadSystemHealth() {
         ? `${cartoSummary.statusLabel} · v${cartoSummary.version}`
         : "apagado",
     ),
+    renderHealthItem(
+      "Vigilancia INEGI",
+      iwTone,
+      iwDetail,
+      "./grosig-studio-v2.html?view=inegi-watcher",
+    ),
   ];
 
   grid.innerHTML = items.join("");
 
   const criticalOk = atlasOk && amigoCore;
-  const anyWarn = cartoTone === "warning" || !geoOn;
+  const anyWarn =
+    cartoTone === "warning" ||
+    !geoOn ||
+    iwTone === "warning" ||
+    iwTone === "danger";
   if (overall) {
     overall.className = `gs2-status gs2-status--${criticalOk ? (anyWarn ? "warning" : "success") : "danger"}`;
     overall.textContent = criticalOk

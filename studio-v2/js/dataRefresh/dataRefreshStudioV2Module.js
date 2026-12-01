@@ -38,7 +38,7 @@ function installDataRefreshViewport(wrap) {
   wrap.querySelector("#drJobReport")?.removeAttribute("style");
 
   wrap.querySelector(".dr-refresh-lead")?.classList.add("gs2-scroll");
-  wrap.querySelector(".col-lg-5 .table-responsive")?.classList.add("gs2-scroll");
+  wrap.querySelector("#drHistoryModePanel .table-responsive")?.classList.add("gs2-scroll");
   wrap.querySelector("#drVersionsList")?.classList.add("gs2-scroll");
   wrap.querySelector("#drPreviewCard > .card-body")?.classList.add("gs2-scroll");
   wrap.querySelector("#drContextoPanel > .card-body")?.classList.add("gs2-scroll");

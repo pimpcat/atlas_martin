@@ -6,7 +6,6 @@ import {
   getLeafletMap,
   getVisorStateWideMode,
   whenAtlasMapReady,
-  syncVisorOverlayLayersFromState,
 } from "./map.js";
 import { getEntidadNombre, onAmigoTerritoryChange } from "./amigoDeployment.js";
 import { formatVisorZoom, isMapZoomAtLeast } from "./visorMapZoom.js";
@@ -154,9 +153,11 @@ export function teardownVisorMapUi() {
   removeControlElements();
 }
 
-/** Llamar al activar/desactivar capas del panel lateral. */
+/** Llamar al activar/desactivar capas del panel lateral.
+ * No re-sincroniza overlays del mapa: setActive / clear ya lo hicieron.
+ * Solo UI (leyenda, controles, identify, comparador).
+ */
 export function notifyVisorLayerToggled() {
-  syncVisorOverlayLayersFromState();
   scheduleVisorCompareSync();
   dismissVisorMapIdentifyIfLayerHidden();
   const map = getLeafletMap();

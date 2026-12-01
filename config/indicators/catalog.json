@@ -1157,7 +1157,7 @@
       "metadata": {
         "enabled": true,
         "title": "Participación viviendas particulares habitadas",
-        "periodicidad": "",
+        "periodicidad": "Test 155",
         "unidad_medida": "%",
         "fuente": "INEGI. XII Censo General de Población y Vivienda 2000. Censos de Población y Vivienda 2010 y 2020. Tabulados del Cuestionario Básico. Vivienda 4.",
         "nota_general": "",
@@ -1256,7 +1256,7 @@
       "metadata": {
         "enabled": true,
         "title": "Servicios en viviendas particulares habitadas",
-        "periodicidad": "",
+        "periodicidad": "Test 221116",
         "unidad_medida": "%",
         "fuente": "INEGI. Censo de Población y Vivienda 2020. Tabulados interactivos.",
         "nota_general": "",
@@ -2012,75 +2012,6 @@
       },
       "legacy": {
         "menu_flag": "habitantesPorPoliciaVista"
-      }
-    },
-    {
-      "id": "geo_superficie_comparativa",
-      "group_id": "geo",
-      "label": "Superficie comparativa municipal",
-      "subtitle": "% del territorio estatal · c_mun",
-      "unit": "%",
-      "enabled": false,
-      "migration_status": "phase6",
-      "source": {
-        "primary_table": "atlas.c_mun",
-        "scope": "municipal_ranking",
-        "source_note": "Indicador preparado en catálogo; pestaña Datos Geográficos aún muestra solo texto."
-      },
-      "fields": [
-        {
-          "key": "porcsup",
-          "column": "porcsup",
-          "label": "% superficie estatal",
-          "type": "percent",
-          "source_table": "c_mun"
-        }
-      ],
-      "presentation": {
-        "template": "ranking_dual_bars",
-        "sort_by": "porcsup",
-        "sections": [
-          "top5",
-          "middle",
-          "bottom5"
-        ],
-        "bar_metrics": [
-          "porcsup"
-        ],
-        "footer": "Fuente: atlas.12mun · porcentaje de superficie respecto al territorio del estado de Guerrero."
-      },
-      "api": {
-        "path": "/api/comparativas/superficie",
-        "legacy_paths": [
-          "/api/superficie_comparativa.php"
-        ],
-        "params": [
-          "cve_mun",
-          "nom_mun"
-        ],
-        "response_profile": "ranking_municipal"
-      },
-      "export": {
-        "filename_prefix": "superficie",
-        "formats": [
-          "png",
-          "csv",
-          "xlsx"
-        ],
-        "target_selector": "#geoSuperficieVizRoot",
-        "footer": "Fuente: atlas.12mun · porcentaje de superficie respecto al territorio del estado de Guerrero."
-      },
-      "metadata": {
-        "enabled": true,
-        "title": "Superficie comparativa municipal",
-        "periodicidad": "",
-        "unidad_medida": "%",
-        "fuente": "atlas.12mun · porcentaje de superficie respecto al territorio del estado de Guerrero.",
-        "nota_general": "",
-        "notas": [],
-        "fecha_inicial": "",
-        "fecha_final": "",
-        "ultima_actualizacion": ""
       }
     }
   ]

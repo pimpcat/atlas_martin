@@ -7,19 +7,19 @@
 
 /** @type {NumberedWizardStep[]} */
 export const INDICATORS_WIZARD_STEPS = [
-  { id: 1, title: "Identidad", hint: "Nombre en el menú, grupo y visibilidad." },
+  { id: 1, title: "Nombre y menú", hint: "Cómo se llama y en qué parte del menú del Atlas aparece." },
   {
     id: 2,
-    title: "Indicador",
-    hint: "Elija el indicador CORE (métricas). No se editan aquí: use el espacio Indicadores.",
+    title: "Datos",
+    hint: "Elija el indicador con sus valores. Si no existe, créelo en «1 · Datos del indicador».",
   },
-  { id: 3, title: "Datos", hint: "Perfil, tabla y constructor de campos (puede sincronizarse desde métricas)." },
-  { id: 4, title: "Presentación", hint: "Tipo de gráfica, ranking y colores." },
-  { id: 5, title: "Metadatos", hint: "Fuente, notas y fechas (panel Metadatos del Atlas)." },
+  { id: 3, title: "Columnas", hint: "Qué valores se muestran y con qué nombre." },
+  { id: 4, title: "Gráfica", hint: "Elija cómo se ve. La vista previa de abajo muestra el resultado." },
+  { id: 5, title: "Ficha técnica", hint: "Fuente, notas y fechas que ve el usuario en «Metadatos»." },
   {
     id: 6,
-    title: "Revisar",
-    hint: "Publicar la vista en el menú (enlaza un indicador CORE ya guardado).",
+    title: "Revisar y publicar",
+    hint: "Revise el resumen y la vista previa; luego publique.",
   },
 ];
 

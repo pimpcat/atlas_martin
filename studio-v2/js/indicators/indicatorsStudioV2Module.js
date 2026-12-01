@@ -10,7 +10,7 @@ export const VIEW_ID = "indicators";
 export const VIEW_META = {
   id: VIEW_ID,
   title: "Indicadores",
-  subtitle: "Contratos CORE y publicaciones del menú Atlas",
+  subtitle: "Datos de cada indicador y cómo se ve en el Atlas",
   navActiveId: "indicators",
 };
 
@@ -31,6 +31,8 @@ function installIndicatorsViewport(wrap) {
       const anchor = form.querySelector("#indStudioStepHint") || form.querySelector("#indStudioSteps");
       anchor?.insertAdjacentElement("afterend", scroll);
       steps.forEach((node) => scroll.appendChild(node));
+      const preview = form.querySelector(":scope > #indStudioLivePreviewCard");
+      if (preview) scroll.appendChild(preview);
     }
   }
 
