@@ -186,6 +186,15 @@ export function buildRenderConfig(ind) {
       pres.show_national_state_summary === true ||
       sections.includes("national") ||
       sections.includes("state"),
+    /**
+     * Barras por entidad: incluir fila Nacional (p. ej. escolaridad).
+     * Default false: población ocupada / ENR no la dibujan.
+     */
+    includeNacionalInChart:
+      pres.include_nacional_in_chart === true ||
+      sections.includes("nacional_bar"),
+    /** Sections del catálogo (tabla_nacional / tabla_entidad / states…). */
+    sections,
     /** Barras horizontales: top/middle/bottom (default true). */
     ranking: pres.ranking !== false,
     /** Municipios en cada extremo del ranking (default 5). */

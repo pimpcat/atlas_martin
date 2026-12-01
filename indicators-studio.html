@@ -304,6 +304,26 @@
                       />
                       <div class="form-text">Municipios en cada extremo del ranking (1–50).</div>
                     </div>
+                    <div class="col-12 d-none" data-studio-field="entity_context">
+                      <label class="form-label small d-block">Contexto nacional / estatal (barras por entidad)</label>
+                      <div class="d-flex flex-wrap gap-3">
+                        <label class="form-check-label small">
+                          <input type="checkbox" class="form-check-input me-1" id="fIncludeNacionalInChart" />
+                          Barra «Nacional» en el gráfico de entidades
+                        </label>
+                        <label class="form-check-label small">
+                          <input type="checkbox" class="form-check-input me-1" id="fSectionTablaNacional" />
+                          Fila «Estados Unidos Mexicanos» arriba del ranking
+                        </label>
+                        <label class="form-check-label small">
+                          <input type="checkbox" class="form-check-input me-1" id="fSectionTablaEntidad" />
+                          Fila «Entidad federativa» arriba del ranking
+                        </label>
+                      </div>
+                      <div class="form-text">
+                        Agnóstico multi-instancia: el valor estatal lo resuelve la entidad activa; Nacional es referencia del país.
+                      </div>
+                    </div>
                     <div class="col-md-6 d-none" data-studio-field="bar_metrics">
                       <label class="form-label small">Barras que se dibujan</label>
                       <select id="fBarMetrics" class="form-select form-select-sm d-none" multiple size="4"></select>
@@ -413,6 +433,10 @@
                       <label class="form-label small">Destacada (tema claro)</label>
                       <input type="color" id="fColorBarHlClaro" class="form-control form-control-color form-control-sm" value="#0d8a8a" title="Municipio o entidad destacada" />
                     </div>
+                    <div class="col-md-3">
+                      <label class="form-label small">Nacional / referencia (claro)</label>
+                      <input type="color" id="fColorBarNatClaro" class="form-control form-control-color form-control-sm" value="#7d8796" title="Barra Nacional u otra referencia" />
+                    </div>
                     <div class="col-md-3 ind-studio-dark-color">
                       <label class="form-label small">Barra (tema oscuro)</label>
                       <input type="color" id="fColorBarOscuro" class="form-control form-control-color form-control-sm" value="#5b8def" />
@@ -420,6 +444,10 @@
                     <div class="col-md-3 ind-studio-dark-color">
                       <label class="form-label small">Destacada (tema oscuro)</label>
                       <input type="color" id="fColorBarHlOscuro" class="form-control form-control-color form-control-sm" value="#2dbdb5" />
+                    </div>
+                    <div class="col-md-3 ind-studio-dark-color">
+                      <label class="form-label small">Nacional / referencia (oscuro)</label>
+                      <input type="color" id="fColorBarNatOscuro" class="form-control form-control-color form-control-sm" value="#c0cad8" />
                     </div>
                   </div>
                   <div class="d-none" data-studio-field="bar_colors_series">

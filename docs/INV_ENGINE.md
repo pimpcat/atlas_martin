@@ -6,20 +6,22 @@ Módulo plugin del **Inventario Nacional de Viviendas** (manzanas `atlas.c_inv`)
 |-------|--------|
 | Engine | `grosig-inv` |
 | Flag | `INV_ENGINE_ENABLED` (default **true**) |
-| Catálogo | `config/inv/catalog.json` (`INV_CATALOG_PATH`) |
-| Health | `GET /api/inv/health` |
+| Catálogo | Paquete por instancia (`config/packages/*/inv` o `global`) vía `resolve_catalog_path("inv")` |
+| Health | `GET /api/inv/health` (`c_inv_ok` = existe `geo.c_inv` en la BD resuelta) |
 | Studio | `/atlas_gro/inv-studio.html` |
-| Mapa runtime | `invViv.js` (GeoJSON bbox, zoom ≥ 14) |
+| Mapa runtime | `invViv.js` (MVT Martin `c_inv_point` / `c_inv_polygon`; federadas: `{connection_key}_c_inv_*`) |
 
 ## Qué hace
 
 - Declara **grupos/secciones** del panel INV (orden, etiqueta).
-- Declara **indicadores** ligados a columnas reales de `atlas.c_inv` (`field`, label, kind, render, color, icon, hover, enabled).
+- Declara **indicadores** ligados a columnas reales de `geo.c_inv` (`field`, label, kind, render, color, icon, hover, enabled).
 - Whitelist dinámica de `GET /api/inv/bbox` desde el catálogo (no hardcode).
 - Hover: `hover_defaults` + indicadores `hover: true` de la **sección activa** (+ el seleccionado).
-- Se enciende/apaga como Geography/Cartography: flag → mount → health → probe UI.
+- Se enciende/apaga como Geography/Cartography: flag → mount → health → probe UI (`c_inv_ok` debe ser true).
+- **Multi-instancia:** Atlas manda `?cve_ent=` / `X-GroSIG-Cve-Ent`; `InstanceSessionMiddleware` + TerritoryResolver fijan `connection_key`. Catálogo y `get_geo_db()` siguen esa instancia. Martin publica vistas en IMPL y en cada federada; **si no hay `geo.c_inv`**, el rebuild hace `skipped` (no falla reconcile). Al cambiar entidad, el front re-probea health, recarga catálogo y actualiza URLs MVT prefijadas.
+- **Al publicar en Studio** (`PUT /api/inv/admin/catalog`): persiste el JSON del paquete de la sesión JWT y dispara gancho Martin **acotado** (vistas de esa instancia + regen YAML). **No** ejecuta `reconcile_all`. Sin capa espacial → `martin.status=INV_SKIPPED_NO_LAYER`.
 
-**Fuera de alcance 1.0:** Visor Catalog, Indicators Studio, `analysis_catalog`, MVT/Martin.
+**Fuera de alcance 1.0:** Visor Catalog, Indicators Studio, `analysis_catalog`.
 
 ## Health
 
@@ -126,7 +128,7 @@ docker compose restart api_backend
 2. Menú Atlas muestra **Inventario de Viviendas**; panel lista Población / Viviendas / Entorno con colores de la semilla.
 3. Zoom ≥ 14 + municipio: etiquetas/polígonos cargan vía bbox.
 4. Hover muestra ámbito + campos de la sección activa.
-5. INV Studio: publicar un campo extra existente en `c_inv` (p. ej. `vph_*` si existe) → aparece en panel/mapa tras recargar Atlas.
+5. INV Studio: publicar un campo extra existente en `c_inv` (p. ej. `vph_*` si existe) → respuesta con `martin.ok`; panel al recargar Atlas; mapa MVT tras ~10 s (reload) o restart si el YAML estructural cambió.
 6. `INV_ENGINE_ENABLED=false` + restart API → health 404/no mount → menú INV desaparece; Visor y Geography no se afectan.
 
 ### Columnas reales de `c_inv` (correrlo en DBeaver)

@@ -400,6 +400,7 @@ export function getActiveVisorLayersWithMinZoom() {
 /** Apaga todas las capas temáticas del visor al salir del indicador. */
 export function clearVisorThematicLayers() {
   clearVisorThematicLayersOnMap();
+  syncVisorLayerPanelCheckboxes();
 }
 
 /** Sincroniza los checkboxes del panel con el estado real de las capas. */

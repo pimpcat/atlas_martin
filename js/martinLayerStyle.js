@@ -742,9 +742,9 @@ export const LAYER_PAINT = {
     "line-blur": LINE_BLUR_SOFT,
   },
   marcoMunLine: {
-    "line-color": "#2c5282",
-    "line-width": lineWidthZoom(8, 1.85, 12, 2.6, 15, 3.4),
-    "line-opacity": 0.92,
+    "line-color": "#0b3d5c",
+    "line-width": lineWidthZoom(8, 2.35, 12, 3.2, 15, 4.2),
+    "line-opacity": 0.96,
   },
   /** Contorno estatal: triple banda oscura (legible sobre mapa base claro). */
   entFill: {

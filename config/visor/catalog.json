@@ -466,16 +466,17 @@
         ],
         "zoom": {
           "troncal_min": 10,
-          "detail_min": 12
+          "detail_min": 10
         },
         "tiers": [
           {
             "id": "estatal",
             "filter_values": [
-              "Boulevard",
-              "Camino",
               "Carretera",
-              "Vereda"
+              "Autopista",
+              "Corredor",
+              "Periférico",
+              "Boulevard"
             ]
           },
           {
@@ -484,7 +485,6 @@
               "Carretera",
               "Autopista",
               "Corredor",
-              "Camino",
               "Periférico",
               "Circuito",
               "Circunvalación",
@@ -492,7 +492,8 @@
               "Viaducto",
               "Calzada",
               "Enlace",
-              "Vereda"
+              "Camino",
+              "Avenida"
             ]
           },
           {

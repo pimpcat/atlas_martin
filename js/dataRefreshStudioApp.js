@@ -306,10 +306,19 @@ function initKitGroPanel() {
 function syncPreviewPanels(mode) {
   const isCtx = mode === "contexto";
   const isHist = mode === "history";
+  const isInd = mode === "indicators";
+  // Historial/versiones: pestaña dedicada O debajo del flujo de indicadores (ancho completo).
   $("drPreviewCard")?.classList.toggle("d-none", isCtx || isHist);
   $("drContextoPanel")?.classList.toggle("d-none", !isCtx || isHist);
-  $("drHistoryModePanel")?.classList.toggle("d-none", !isHist);
+  const histPanel = $("drHistoryModePanel");
+  histPanel?.classList.remove("dr-history-under-preview");
+  histPanel?.classList.toggle("d-none", !(isHist || isInd));
+  histPanel?.classList.toggle("dr-history-with-form", isInd && !isHist);
   document.querySelector(".dr-refresh-col")?.classList.toggle("d-none", isHist);
+  const histHint = $("drHistoryModeHint");
+  if (histHint) {
+    histHint.classList.toggle("d-none", !isInd);
+  }
 }
 
 function setMode(mode) {
@@ -333,8 +342,8 @@ function setMode(mode) {
   if (_mode === "spatial" || _mode === "indicators") {
     void loadResumenMeta();
   }
-  if (_mode === "history") {
-    setBusyUi(false);
+  if (_mode === "history" || _mode === "indicators") {
+    if (_mode === "history") setBusyUi(false);
     void loadJobs();
     void loadVersions();
   }
@@ -751,9 +760,12 @@ async function loadJobs() {
     jobs = jobs.filter((j) => {
       const tgt = String(j.target_table || "").toLowerCase();
       if (_indScope === "nacional") return tgt === "tab_nacional";
-      return tgt === "tab_municipal";
+      return tgt === "tab_municipal" || tgt === "valor" || !tgt;
     });
+  } else if (_mode === "history") {
+    // Historial global: espacial + derivadas + indicadores (para rollback visible).
   } else {
+    // Modo espacial puro: sin jobs de indicadores.
     jobs = jobs.filter((j) => j.kind !== "indicator");
   }
   if (!jobs.length) {
@@ -772,9 +784,11 @@ async function loadJobs() {
       const kind =
         j.kind === "indicator"
           ? "Indicator"
-          : j.kind === "derived"
-            ? "Derived"
-            : "Spatial";
+          : j.kind === "amigo_valor"
+            ? "Indicador (valor)"
+            : j.kind === "derived"
+              ? "Derived"
+              : "Spatial";
       return `<tr class="dr-hist-row" role="button" tabindex="0" data-job="${escapeHtml(
         j.id
       )}" style="cursor:pointer">
@@ -838,7 +852,10 @@ async function loadVersions() {
   let versions = data.versions || [];
   if (_mode === "indicators") {
     versions = versions.filter(
-      (v) => (v.kind || "") === "amigo_valor" || (v.table_name || "") === "valor"
+      (v) =>
+        (v.kind || "") === "amigo_valor" ||
+        (v.kind || "") === "indicator" ||
+        (v.table_name || "") === "valor"
     );
   } else if (_mode === "spatial") {
     versions = versions.filter((v) => {
@@ -846,10 +863,17 @@ async function loadVersions() {
       return k === "spatial" || k === "";
     });
   } else {
-    // history: mostrar todo lo restaurable excepto indicadores amigo
-    versions = versions.filter((v) => {
-      const k = String(v.kind || "spatial").toLowerCase();
-      return k !== "amigo_valor";
+    // history: espacial + derivadas + snapshots indicadores.valor (rollback).
+    // Indicadores arriba para que no queden ocultos bajo capas geo.
+    versions = [...versions].sort((a, b) => {
+      const rank = (v) => {
+        const k = String(v.kind || "").toLowerCase();
+        if (k === "amigo_valor" || k === "indicator") return 0;
+        return 1;
+      };
+      const d = rank(a) - rank(b);
+      if (d !== 0) return d;
+      return String(b.created_at || "").localeCompare(String(a.created_at || ""));
     });
   }
   const sync = data.sync || {};
@@ -858,6 +882,10 @@ async function loadVersions() {
     const keep = sync.keep != null ? sync.keep : 3;
     const prunedN = Number(sync.prune?.dropped || 0);
     const uncatN = Number(sync.prune_uncataloged?.dropped || 0);
+    const indN = versions.filter((v) => {
+      const k = String(v.kind || "").toLowerCase();
+      return k === "amigo_valor" || k === "indicator" || v.table_name === "valor";
+    }).length;
     if (sync.registered > 0) {
       bits.push(
         `Registrados ahora: <strong>${escapeHtml(String(sync.registered))}</strong>.`
@@ -865,7 +893,10 @@ async function loadVersions() {
     }
     if (sync.cataloged != null) {
       bits.push(
-        `En catálogo (espacial): <strong>${escapeHtml(String(sync.cataloged))}</strong> · retención máx. ${escapeHtml(String(keep))} / tabla.`
+        `En catálogo: <strong>${escapeHtml(String(sync.cataloged))}</strong> · retención máx. ${escapeHtml(String(keep))} / tabla` +
+          (_mode === "history" || _mode === "indicators"
+            ? ` · snapshots indicador: <strong>${escapeHtml(String(indN))}</strong> (<code>indicadores.valor</code>)`
+            : " (capas espaciales)")
       );
     }
     if (prunedN > 0 || uncatN > 0) {
@@ -913,10 +944,17 @@ async function loadVersions() {
         const rows =
           v.row_count != null ? `${fmtInt(v.row_count)} filas` : "—";
         const qual = `${v.schema_name || "—"}.${v.table_name || ""}`;
+        const k = String(v.kind || "spatial").toLowerCase();
+        const kindBadge =
+          k === "amigo_valor" || k === "indicator"
+            ? `<span class="badge text-bg-primary me-1">Indicador</span>`
+            : k === "derived"
+              ? `<span class="badge text-bg-secondary me-1">Derived</span>`
+              : `<span class="badge text-bg-light text-dark border me-1">Spatial</span>`;
         return `<div class="border rounded p-2 mb-1 small">
         <div class="d-flex justify-content-between gap-2 align-items-start">
           <div>
-            <div><code>${escapeHtml(qual)}</code> · ${escapeHtml(when)}</div>
+            <div>${kindBadge}<code>${escapeHtml(qual)}</code> · ${escapeHtml(when)}</div>
             <div class="text-muted">${escapeHtml(rows)} · <code>${escapeHtml(
           v.backup_table || ""
         )}</code></div>

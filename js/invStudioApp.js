@@ -607,11 +607,30 @@ async function publishCatalog() {
   renderGroupList();
   renderIndList();
   renderPreview();
-  setMsg(
-    $("invStudioPublishMsg"),
-    "Catálogo publicado. Recargue el Atlas para ver los cambios.",
-    true
-  );
+  const martin = data.martin;
+  let msg = "Catálogo publicado.";
+  let ok = true;
+  if (martin && martin.ok === false) {
+    ok = false;
+    msg += ` Martin no actualizó MVT (${martin.status || "error"}): ${
+      martin.error || "revise logs / reconcile INV"
+    }.`;
+  } else if (martin?.needs_martin_thematic_restart) {
+    if (martin.status === "RESTART_REQUIRED") {
+      msg +=
+        " Se requiere restart de martin_thematic (cambio estructural).";
+    } else {
+      msg += " Vistas MVT listas; martin_thematic reiniciado o en curso.";
+    }
+  } else if (martin?.needs_martin_reload) {
+    msg +=
+      " Vistas MVT actualizadas; Atlas/Martin en ~10 s (reload temático).";
+  } else if (martin?.ok) {
+    msg += " Vistas MVT al día. Recargue el Atlas si el panel no refleja cambios.";
+  } else {
+    msg += " Recargue el Atlas para ver los cambios.";
+  }
+  setMsg($("invStudioPublishMsg"), msg, ok);
 }
 
 async function bootDashboard() {

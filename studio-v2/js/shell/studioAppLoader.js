@@ -1,7 +1,7 @@
 /**
  * Carga módulos legacy de Studio con bust de caché y validación de exports v2.
  */
-export const STUDIO_APP_LOAD_REV = "20261127r18";
+export const STUDIO_APP_LOAD_REV = "20261201esc3";
 
 /**
  * @param {string} relPath — relativo al caller (p. ej. ../../../js/invStudioApp.js)

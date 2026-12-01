@@ -2,7 +2,6 @@
  * Data Refresh Studio — módulo nativo en shell v2 (Fase D.8).
  */
 import { staleCheck } from "../shell/mountGuard.js";
-import { loadStudioAppModule } from "../shell/studioAppLoader.js";
 
 export const VIEW_ID = "data-refresh";
 
@@ -38,8 +37,7 @@ function installDataRefreshViewport(wrap) {
   wrap.querySelector("#drJobReport")?.removeAttribute("style");
 
   wrap.querySelector(".dr-refresh-lead")?.classList.add("gs2-scroll");
-  wrap.querySelector("#drHistoryModePanel .table-responsive")?.classList.add("gs2-scroll");
-  wrap.querySelector("#drVersionsList")?.classList.add("gs2-scroll");
+  // No gs2-scroll aquí: oculta el thumb (scrollbar-color transparent) y confunde el scroll.
   wrap.querySelector("#drPreviewCard > .card-body")?.classList.add("gs2-scroll");
   wrap.querySelector("#drContextoPanel > .card-body")?.classList.add("gs2-scroll");
 }
@@ -75,11 +73,15 @@ export async function mountDataRefreshStudioV2(mountEl, mountToken) {
 
   installDataRefreshViewport(wrap);
 
-  const mod = await loadStudioAppModule(
-    "../../../js/dataRefreshStudioApp.js",
-    ["bindDataRefreshStudioUi", "enterDataRefreshStudioDashboard"],
-    import.meta,
-  );
+  // Bust explícito: el loader en caché a veces seguía pidiendo ?gs2=viejo.
+  const appUrl = new URL("../../../js/dataRefreshStudioApp.js", import.meta.url);
+  appUrl.searchParams.set("gs2", "20261201hist6");
+  const mod = await import(appUrl.href);
+  for (const name of ["bindDataRefreshStudioUi", "enterDataRefreshStudioDashboard"]) {
+    if (typeof mod[name] !== "function") {
+      throw new Error(`${appUrl.pathname} no exporta: ${name}`);
+    }
+  }
   staleCheck(mountToken);
   mod.bindDataRefreshStudioUi();
   await mod.enterDataRefreshStudioDashboard();

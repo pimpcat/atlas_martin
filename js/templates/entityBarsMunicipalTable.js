@@ -120,8 +120,12 @@ export function renderEntityBarsMunicipalTable(root, payload, config = {}) {
   }
 
   const statesAll = payload.states || [];
-  // Algunas vistas (población ocupada) no dibujan la fila "Nacional" en barras.
-  const statesChart = statesAll.filter((s) => !isNacionalRow(s));
+  // Por defecto se omite Nacional en barras (población ocupada / ENR).
+  // Catálogo puede pedirla: presentation.include_nacional_in_chart / sections.
+  const includeNatBar = config.includeNacionalInChart === true;
+  const statesChart = includeNatBar
+    ? statesAll
+    : statesAll.filter((s) => !isNacionalRow(s));
   const states = statesChart.length ? statesChart : statesAll;
   const stateKey = resolveStateKey(statesAll.length ? statesAll : states, config);
   const cols = tableColumns(config);
@@ -166,9 +170,12 @@ export function renderEntityBarsMunicipalTable(root, payload, config = {}) {
     const natBox = el("div", "nacim-national");
     const natBody = el("div", "nacim-national-body");
     for (const s of states) {
+      const isNat = isNacionalRow(s);
+      // Fuente INEGI usa rótulo corto "Nacional" en el chart.
+      const barLabel = isNat ? "Nacional" : s.nom_ent;
       natBody.append(
-        stateBarRow(s.nom_ent, s[stateKey], maxV, fieldType(config, stateKey), {
-          nacional: isNacionalRow(s),
+        stateBarRow(barLabel, s[stateKey], maxV, fieldType(config, stateKey), {
+          nacional: isNat,
           estatalSi: !!s.estatal_si,
         })
       );
@@ -205,17 +212,44 @@ export function renderEntityBarsMunicipalTable(root, payload, config = {}) {
   }
   tbl.append(head);
 
-  if (payload.tabla_nacional) {
-    tbl.append(
-      munRow(payload.tabla_nacional, munCols, config, style, { ent: true })
-    );
+  // Contexto EUM / Entidad federativa arriba de rankings (si el catálogo lo pide).
+  const secs = Array.isArray(config.sections) ? config.sections : [];
+  const wantTablaNat =
+    !secs.length ||
+    secs.includes("tabla_nacional") ||
+    secs.includes("national");
+  const wantTablaEnt =
+    !secs.length ||
+    secs.includes("tabla_entidad") ||
+    secs.includes("state") ||
+    secs.includes("entity");
+  // Preferir tabla_*; fallback a grap_* (escolaridad) si el payload viejo no trae tablas.
+  const metricKey = munCols[0] || config.municipalMetric || config.sortBy || stateKey;
+  let tablaNacional = payload.tabla_nacional;
+  let tablaEntidad = payload.tabla_entidad;
+  if (wantTablaNat && !tablaNacional && payload.grap_nacional != null && metricKey) {
+    tablaNacional = {
+      cve_mun: "00",
+      nom_mun: "Estados Unidos Mexicanos",
+      [metricKey]: payload.grap_nacional,
+      highlight: false,
+    };
   }
-  if (payload.tabla_entidad) {
-    tbl.append(
-      munRow(payload.tabla_entidad, munCols, config, style, { ent: true })
-    );
+  if (wantTablaEnt && !tablaEntidad && payload.grap_entidad != null && metricKey) {
+    tablaEntidad = {
+      cve_mun: "",
+      nom_mun: "Entidad federativa",
+      [metricKey]: payload.grap_entidad,
+      highlight: false,
+    };
   }
-  if (payload.entidad && !payload.tabla_entidad) {
+  if (wantTablaNat && tablaNacional) {
+    tbl.append(munRow(tablaNacional, munCols, config, style, { ent: true }));
+  }
+  if (wantTablaEnt && tablaEntidad) {
+    tbl.append(munRow(tablaEntidad, munCols, config, style, { ent: true }));
+  }
+  if (wantTablaEnt && payload.entidad && !tablaEntidad) {
     tbl.append(munRow(payload.entidad, munCols, config, style, { ent: true }));
   }
 

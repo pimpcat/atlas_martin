@@ -12,7 +12,7 @@ import {
   getViewFromUrl,
   getViewMeta,
   mountWorkspaceView,
-} from "./shell/workspaceRouter.js";
+} from "./shell/workspaceRouter.js?v=20261201esc3";
 
 const $ = (id) => document.getElementById(id);
 

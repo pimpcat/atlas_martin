@@ -169,8 +169,15 @@ const PRESET_FORM = {
     hint: "Barras a la izquierda y columnas de detalle a la derecha.",
   },
   entity_bars_municipal_table: {
-    fields: ["sort_by", "ranking_size", "bar_colors", "bar_colors_simple"],
-    hint: "Barras por entidad federativa y tabla de municipios.",
+    fields: [
+      "sort_by",
+      "ranking_size",
+      "entity_context",
+      "bar_colors",
+      "bar_colors_simple",
+    ],
+    hint:
+      "Barras por entidad federativa y tabla de municipios. Opcional: barra Nacional y filas de contexto EUM / Entidad.",
   },
   multi_column_table: {
     fields: ["sort_by", "ranking_size"],
@@ -1807,12 +1814,33 @@ function preserveIndicatorConfig(existing, built) {
     "table_metrics",
     "table_title",
     "state_metric",
+    "municipal_metric",
     "period_keys",
     "section_labels",
     "ranking",
     "ranking_size",
+    "include_nacional_in_chart",
+    "show_entity_share",
+    "show_national_state_summary",
   ]) {
     if (prevPres[key] != null && pres[key] == null) pres[key] = prevPres[key];
+  }
+  // Conservar colores de referencia (barra_nacional) si el form no los reescribió.
+  const prevColors = prevPres.style?.colors;
+  const nextColors = pres.style?.colors;
+  if (prevColors && nextColors) {
+    for (const theme of ["claro", "oscuro"]) {
+      const prevT = prevColors[theme] || {};
+      const nextT = nextColors[theme] || {};
+      if (prevT.barra_nacional && nextT.barra_nacional == null) {
+        nextT.barra_nacional = prevT.barra_nacional;
+      }
+      if (prevT.nacional && nextT.nacional == null && nextT.barra_nacional == null) {
+        nextT.nacional = prevT.nacional;
+      }
+      nextColors[theme] = nextT;
+    }
+    pres.style = { ...(pres.style || {}), colors: nextColors };
   }
   delete pres.notes;
   built.presentation = pres;
@@ -2197,6 +2225,12 @@ function readCustomColorsFromForm(template) {
     colors.claro.barra_hl = $("fColorBarHlClaro")?.value;
     colors.oscuro.barra = $("fColorBarOscuro")?.value;
     colors.oscuro.barra_hl = $("fColorBarHlOscuro")?.value;
+    if ($("fColorBarNatClaro")?.value) {
+      colors.claro.barra_nacional = $("fColorBarNatClaro").value;
+    }
+    if ($("fColorBarNatOscuro")?.value) {
+      colors.oscuro.barra_nacional = $("fColorBarNatOscuro").value;
+    }
   }
   if (fields.includes("bar_colors_series")) {
     const seriesClaro = [];
@@ -2252,6 +2286,14 @@ function writeColorsToForm(colors) {
   if ($("fColorBarHlClaro")) $("fColorBarHlClaro").value = c.barra_hl || "#0d8a8a";
   if ($("fColorBarOscuro")) $("fColorBarOscuro").value = o.barra || "#5b8def";
   if ($("fColorBarHlOscuro")) $("fColorBarHlOscuro").value = o.barra_hl || "#2dbdb5";
+  if ($("fColorBarNatClaro")) {
+    $("fColorBarNatClaro").value =
+      c.barra_nacional || c.nacional || "#7d8796";
+  }
+  if ($("fColorBarNatOscuro")) {
+    $("fColorBarNatOscuro").value =
+      o.barra_nacional || o.nacional || "#c0cad8";
+  }
   if ($("fColorNatClaro")) $("fColorNatClaro").value = c.nacional || "#00264d";
   if ($("fColorEstClaro")) $("fColorEstClaro").value = c.estatal || "#00756e";
   if ($("fColorMunClaro")) $("fColorMunClaro").value = c.municipio || "#4d535c";
@@ -2303,6 +2345,12 @@ function buildIndicatorFromForm() {
       presentation.ranking_size = n;
     }
   }
+  const wantsEntityContext = (presetUi.fields || []).includes("entity_context");
+  if (wantsEntityContext) {
+    presentation.include_nacional_in_chart = Boolean(
+      $("fIncludeNacionalInChart")?.checked
+    );
+  }
   if ((presetUi.fields || []).includes("y_series")) {
     const ySeries = [];
     if ($("fYNacional")?.checked) ySeries.push("nacional");
@@ -2320,7 +2368,17 @@ function buildIndicatorFromForm() {
   else delete style.colors;
   if (Object.keys(style).length) presentation.style = style;
 
-  if (profile === "ranking_with_states") presentation.sections = ["states", "top5", "middle", "bottom5"];
+  if (profile === "ranking_with_states") {
+    const secs = ["states", "top5", "middle", "bottom5"];
+    if (wantsEntityContext && $("fSectionTablaNacional")?.checked) {
+      secs.splice(1, 0, "tabla_nacional");
+    }
+    if (wantsEntityContext && $("fSectionTablaEntidad")?.checked) {
+      const at = secs.indexOf("tabla_nacional") >= 0 ? 2 : 1;
+      secs.splice(at, 0, "tabla_entidad");
+    }
+    presentation.sections = secs;
+  }
   if (profile === "ranking_with_national_state") {
     presentation.sections = ["top5", "middle", "bottom5", "national", "state"];
   }
@@ -2494,6 +2552,22 @@ function fillForm(ind) {
   }
   if ($("fRankingSize")) {
     $("fRankingSize").value = String(ind.presentation?.ranking_size ?? 5);
+  }
+  const secs = ind.presentation?.sections || [];
+  if ($("fIncludeNacionalInChart")) {
+    $("fIncludeNacionalInChart").checked =
+      ind.presentation?.include_nacional_in_chart === true ||
+      secs.includes("nacional_bar");
+  }
+  if ($("fSectionTablaNacional")) {
+    $("fSectionTablaNacional").checked =
+      secs.includes("tabla_nacional") || secs.includes("national");
+  }
+  if ($("fSectionTablaEntidad")) {
+    $("fSectionTablaEntidad").checked =
+      secs.includes("tabla_entidad") ||
+      secs.includes("state") ||
+      secs.includes("entity");
   }
   const ySeries = ind.presentation?.y_series || [
     "nacional",

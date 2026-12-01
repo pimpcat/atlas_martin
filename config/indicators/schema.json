@@ -115,7 +115,8 @@
               "entity",
               "municipio",
               "tabla_nacional",
-              "tabla_entidad"
+              "tabla_entidad",
+              "nacional_bar"
             ]
           }
         },
@@ -165,6 +166,10 @@
         },
         "show_entity_share": { "type": "boolean" },
         "show_national_state_summary": { "type": "boolean" },
+        "include_nacional_in_chart": {
+          "type": "boolean",
+          "description": "Si true, el chart de entidades incluye la barra Nacional (referencia país)."
+        },
         "ranking": {
           "type": "boolean",
           "description": "Si false, solo muestra el municipio seleccionado (sin top/bottom)."

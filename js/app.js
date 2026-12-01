@@ -174,6 +174,7 @@ import {
   attachInvVivMap,
   refreshInvVivNow,
   teardownInvVivMode,
+  handleInvTerritoryChange,
 } from "./invViv.js";
 import { createGeoContextController } from "./geoContext.js";
 import { initThemeSelector } from "./theme.js";
@@ -449,7 +450,7 @@ function resetVisorMapForMunicipioChange() {
     setVisorStateWideMode(false);
   }
   setLocsAtlasLayerActive(false, null);
-  setMarcoWmsVisible(true);
+  setMarcoWmsVisible(true, state.selectedMunicipio?.cve_mun);
   refreshVisorLayerPanel();
   const mapEl = document.getElementById("mapFrame");
   const cve = state.selectedMunicipio?.cve_mun;
@@ -660,7 +661,7 @@ async function onIndicatorSelected(indicator) {
   if (isGeoContextIndicator(indicator)) {
     setIndicatorShellLayout(false);
     setGeoLayout(true);
-    setMarcoWmsVisible(true);
+    setMarcoWmsVisible(true, state.selectedMunicipio?.cve_mun);
 
     const mapEl = document.getElementById("mapFrame");
 
@@ -702,7 +703,7 @@ async function onIndicatorSelected(indicator) {
     setAnaliticaLayout(false);
     setSitiosInteresLayout(false);
     setVisorLayout(true);
-    setMarcoWmsVisible(true);
+    setMarcoWmsVisible(true, state.selectedMunicipio?.cve_mun);
     updateVisorMunicipioLabel();
     trackEvent("VISOR_ABIERTO", {
       cve_ent: getActiveCveEnt(),
@@ -737,12 +738,12 @@ async function onIndicatorSelected(indicator) {
     return;
   }
 
-  // --- Indicador: Inventario de viviendas (INV 2020, bbox + capas temáticas) ---
+  // --- Indicador: Inventario de viviendas (INV 2020, MVT Martin + capas temáticas) ---
   if (isInvVivIndicator(indicator)) {
     setIndicatorShellLayout(false);
     setInvVivLayout(true);
     setLocsAtlasLayerActive(false, null);
-    setMarcoWmsVisible(true);
+    setMarcoWmsVisible(true, state.selectedMunicipio?.cve_mun);
     clearVisorThematicLayers();
     restoreMapZoomControls();
 
@@ -1016,6 +1017,40 @@ async function bootstrap() {
         console.warn("[geo] territory change:", err);
       }
     }
+    // INV multi-instancia: health/catálogo/MVT según TerritoryResolver + paquete.
+    void (async () => {
+      try {
+        const inv = await handleInvTerritoryChange();
+        if (!inv?.ok && isInvVivIndicator(state.activeIndicator)) {
+          teardownInvVivMode();
+          setInvVivLayout(false);
+          await goToHomeView();
+        } else if (inv?.ok && isInvVivIndicator(state.activeIndicator)) {
+          const host = document.getElementById("invVivLayerList");
+          if (host) {
+            await renderInvVivPanel(host, {
+              getCveMun: () =>
+                state.selectedMunicipio?.cve_mun != null
+                  ? String(state.selectedMunicipio.cve_mun)
+                  : null,
+            });
+          }
+          refreshInvVivNow();
+        }
+        const menuRoot = document.getElementById("menuRoot");
+        if (menuRoot) {
+          const model = await getMenuModelAsync();
+          createMenu(menuRoot, model, {
+            onSelect: async (indicator, { closeSidebar }) => {
+              await onIndicatorSelected(indicator);
+              closeSidebar?.();
+            },
+          });
+        }
+      } catch (err) {
+        console.warn("[inv] territory change:", err);
+      }
+    })();
   });
 
   // Tras config: ya hay cve_ent (estatal) o vista país sin entidad (nacional).

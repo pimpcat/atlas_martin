@@ -32,10 +32,17 @@ const SOURCE_TABS = [
   { id: "indicadores_poblacion", label: "Población (CPV)", family: "indicadores" },
   { id: "indicadores_crecimiento", label: "Crecimiento (CPV)", family: "indicadores" },
   { id: "indicadores_edad_mediana", label: "Edad mediana (CPV)", family: "indicadores" },
+  { id: "indicadores_escolaridad", label: "Escolaridad (CPV)", family: "indicadores" },
+  { id: "indicadores_analfabetismo", label: "Analfabetismo (CPV)", family: "indicadores" },
+  { id: "indicadores_nacimientos", label: "Nacimientos (ENR)", family: "indicadores" },
+  { id: "indicadores_defunciones", label: "Defunciones (EDR)", family: "indicadores" },
+  { id: "indicadores_unidades_medicas", label: "Unidades médicas (CLUES)", family: "indicadores" },
 ];
 
 let currentFamilyId = "visor";
 let currentSourceId = "marco_geoestadistico";
+/** Invalida respuestas async al cambiar de fuente (evita pintar Marco sobre Escolaridad, etc.). */
+let panelSeq = 0;
 
 function sourcesForFamily(familyId) {
   return SOURCE_TABS.filter((t) => t.family === (familyId || "visor"));
@@ -81,12 +88,51 @@ function isIndicadorEdadMediana() {
   return currentSourceId === "indicadores_edad_mediana";
 }
 
+function isIndicadorEscolaridad() {
+  return currentSourceId === "indicadores_escolaridad";
+}
+
+function isIndicadorAnalfabetismo() {
+  return currentSourceId === "indicadores_analfabetismo";
+}
+
+function isIndicadorNacimientos() {
+  return currentSourceId === "indicadores_nacimientos";
+}
+
+function isIndicadorDefunciones() {
+  return currentSourceId === "indicadores_defunciones";
+}
+
+function isIndicadorUnidadesMedicas() {
+  return currentSourceId === "indicadores_unidades_medicas";
+}
+
+/** ENR/EDR: moldes municipal + nacional. */
+function isIndicadorVitalDual() {
+  return isIndicadorNacimientos() || isIndicadorDefunciones();
+}
+
+/** Dual mold (municipal + nacional): ENR/EDR + Escolaridad/Analfabetismo CPV. */
+function isIndicadorDualMold() {
+  return (
+    isIndicadorVitalDual() ||
+    isIndicadorEscolaridad() ||
+    isIndicadorAnalfabetismo()
+  );
+}
+
 /** Indicadores con molde Excel → Data Refresh (sin SHP). */
 function isIndicadorMolde() {
   return (
     isIndicadorPoblacion() ||
     isIndicadorCrecimiento() ||
-    isIndicadorEdadMediana()
+    isIndicadorEdadMediana() ||
+    isIndicadorEscolaridad() ||
+    isIndicadorAnalfabetismo() ||
+    isIndicadorNacimientos() ||
+    isIndicadorDefunciones() ||
+    isIndicadorUnidadesMedicas()
   );
 }
 
@@ -222,6 +268,20 @@ function statusBadge(status) {
 }
 
 function sourceHintText() {
+  if (isIndicadorEscolaridad()) {
+    return (
+      "CPV escolaridad: latest → Educación EUM hoja <code>14</code> col N (entidades) + " +
+      "ITER <code>GRAPROES</code> (Total del Municipio) → moldes " +
+      "<code>socio_escolaridad</code> + <code>__nacional</code> → Data Refresh dual."
+    );
+  }
+  if (isIndicadorAnalfabetismo()) {
+    return (
+      "CPV analfabetismo: latest → Educación entidad+EUM hoja <code>04</code> (Total/Total) + " +
+      "prev_latest alfabetismo estatal → moldes " +
+      "<code>socio_analfabetismo</code> + <code>__nacional</code> → Data Refresh dual."
+    );
+  }
   if (isIndicadorEdadMediana()) {
     return (
       "CPV edad mediana: latest → hoja <code>04</code> col F → " +
@@ -314,6 +374,9 @@ function renderShell() {
             <button type="button" class="btn btn-sm btn-outline-dark" id="inegiWatcherPackageXlsxBtn" title="Descarga atributos del paquete empaquetado como XLSX (solo lectura; no altera ZIPs ni entra en Correr todo)">
               Descargar XLSX empaquetado
             </button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="inegiWatcherPackageXlsxNacionalBtn" hidden title="Descarga el molde nacional (01–32) del paquete">
+              Descargar molde nacional
+            </button>
             <button type="button" class="btn btn-sm btn-success" id="inegiWatcherDeliverBtn" title="Prepare + apply por capa + bootstrap Martin (reconcile_all)">
               Aplicar a AMIGO (completo)
             </button>
@@ -346,6 +409,17 @@ function renderShell() {
             <p class="text-muted mb-0">Sin descarga.</p>
           </div>
         </div>
+        <div class="card shadow-sm mt-3">
+          <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+            <span>Historial de corridas</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="inegiWatcherRunsRefreshBtn" title="Actualizar lista">
+              Actualizar
+            </button>
+          </div>
+          <div class="card-body small" id="inegiWatcherRunsBody">
+            <p class="text-muted mb-0">Cargando…</p>
+          </div>
+        </div>
       </div>
       <dialog id="inegiWatcherDeliverDialog" class="gs2-iw-deliver-dialog">
         <div class="p-3" style="min-width:min(40rem,92vw);max-width:52rem">
@@ -354,6 +428,15 @@ function renderShell() {
             <button type="button" class="btn btn-sm btn-outline-secondary" id="inegiWatcherDeliverDialogClose">Cerrar</button>
           </div>
           <div id="inegiWatcherDeliverDialogBody" class="small"></div>
+        </div>
+      </dialog>
+      <dialog id="inegiWatcherRunDialog" class="gs2-iw-deliver-dialog">
+        <div class="p-3" style="min-width:min(36rem,92vw);max-width:48rem">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+            <h2 class="h5 mb-0">Detalle de corrida</h2>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="inegiWatcherRunDialogClose">Cerrar</button>
+          </div>
+          <div id="inegiWatcherRunDialogBody" class="small"></div>
         </div>
       </dialog>
       <div class="col-lg-7">
@@ -691,6 +774,13 @@ function syncSourceChrome() {
   const indPob = isIndicadorPoblacion();
   const indCreci = isIndicadorCrecimiento();
   const indEdad = isIndicadorEdadMediana();
+  const indEsc = isIndicadorEscolaridad();
+  const indAna = isIndicadorAnalfabetismo();
+  const indNac = isIndicadorNacimientos();
+  const indDef = isIndicadorDefunciones();
+  const indUm = isIndicadorUnidadesMedicas();
+  const indVital = isIndicadorVitalDual();
+  const indDual = isIndicadorDualMold();
   const indMolde = isIndicadorMolde();
   const nat = isNacionalMerge();
   const creciOlderWrap = document.getElementById("iwCreciYearsOlderWrap");
@@ -699,7 +789,17 @@ function syncSourceChrome() {
   if (creciNewerWrap) creciNewerWrap.hidden = !indCreci;
   const hint = document.getElementById("inegiWatcherSourceHintText");
   if (hint) {
-    if (indEdad) {
+    if (indUm) {
+      hint.innerHTML = `Indicador <strong>Unidades médicas</strong> (CLUES): mismo XLSX DGIS que la capa espacial → filtro <code>cve_ent</code> + excluye <code>BAJA</code> → cuenta <code>CLAVE DE LA INS ADM</code> (IMSS, ISSSTE, SEMAR, IMB, SESA, SSA; Total=suma) → molde <code>socio_unidades_medicas</code> → Data Refresh + snapshot rollback.`;
+    } else if (indEsc) {
+      hint.innerHTML = `Indicador <strong>Grado promedio de escolaridad</strong> (CPV): olfatea latest → Educación EUM hoja <strong>14</strong> col N (entidades) + ITER entidad (<code>NOM_LOC</code>=Total del Municipio, <code>GRAPROES</code>) → moldes <code>socio_escolaridad</code> + <code>__nacional</code> → Data Refresh dual + ficha/fuente.`;
+    } else if (indAna) {
+      hint.innerHTML = `Indicador <strong>Tasa de analfabetismo</strong> (CPV): latest → Educación entidad+EUM hoja <strong>04</strong> (Sexo/Grupos=<code>Total</code>; Analfabeta/Pob15+×100) + prev_latest alfabetismo estatal → moldes <code>socio_analfabetismo</code> + <code>__nacional</code> → Data Refresh dual + ficha/fuente.`;
+    } else if (indNac) {
+      hint.innerHTML = `Indicador <strong>Nacimientos</strong> (ENR): olfatea microdatos → latest año de datos + banner <em>Publicación reciente</em> → ZIP DBF nacional → agrega <code>Ent_resid</code>/<code>Mun_resid</code> → moldes <code>socio_nacimientos</code> + <code>__nacional</code> → Data Refresh dual + ficha.`;
+    } else if (indDef) {
+      hint.innerHTML = `Indicador <strong>Defunciones</strong> (EDR): olfatea microdatos → latest año + banner <em>Publicación reciente</em> → ZIP DBF nacional → agrega <code>Ent_resid</code>/<code>Mun_resid</code> → moldes <code>socio_defunciones</code> + <code>__nacional</code> → Data Refresh dual + ficha.`;
+    } else if (indEdad) {
       hint.innerHTML = `Indicador <strong>Edad mediana</strong> (CPV): olfatea latest → descarga tabulado población (≥2020 <code>cpv{year}_b_{abbr}_01_poblacion.xlsx</code>) → hoja <strong>04</strong>, Municipio≠Total, col F → <code>molde_socio_edad_mediana.xlsx</code> → Data Refresh.`;
     } else if (indCreci) {
       hint.innerHTML = `Indicador <strong>Crecimiento</strong> (CPV): olfatea 3 censos → <strong>latest + prev + prev_prev</strong> → <code>dist_porc</code>, <code>creci_00_10</code>, <code>creci_10_20</code> (periodos editables) → <code>molde_socio_crecimiento.xlsx</code> → Data Refresh. Multi-estado: <code>{Abbr}</code> en CPV 2000 (p. ej. Gro).`;
@@ -727,123 +827,171 @@ function syncSourceChrome() {
   const pkg = document.getElementById("inegiWatcherPackageBtn");
   const up = document.getElementById("inegiWatcherUploadWrap");
   if (probe) {
-    probe.textContent = indMolde
-      ? "Olfatear años CPV"
-      : ageeml
-        ? "Validar staging"
-        : denue
-          ? "Validar ZIP DENUE"
-          : aps
-            ? "Validar ZIP APS"
-            : rsu
-              ? "Validar ZIP RSU"
-              : clues
-                ? "Validar XLSX CLUES"
-                : rnc
-                  ? "Validar RNC"
-                  : "Validar URL ZIP";
-    probe.title = indEdad
-      ? "Dry-run: lista años CPV y elige latest (censo)"
-      : indCreci
-        ? "Dry-run: lista años CPV y elige latest + prev + prev_prev (censos)"
-        : indPob
-          ? "Dry-run: lista años CPV y elige latest + prev (censos)"
-          : ageeml
-            ? "Revisa si ya hay CSV/DBF AGEEML en staging"
-            : denue
-              ? "HEAD del ZIP estatal contenidos/masiva/denue/denue_{cve}_shp.zip"
-              : aps
-                ? "Probe Range del ZIP nacional servicio_aguas_saneamiento/{upc}_s.zip"
-                : rsu
-                  ? "Probe Range del ZIP nacional residuos_solidos_urbanos/{upc}_s.zip"
-                  : clues
-                    ? "Scrape ficha DGIS + HEAD del XLSX ESTABLECIMIENTO_SALUD_*.xlsx"
+    probe.textContent = indUm || clues
+      ? "Validar XLSX CLUES"
+      : indNac
+        ? "Olfatear microdatos ENR"
+        : indDef
+          ? "Olfatear microdatos EDR"
+          : indMolde
+            ? "Olfatear años CPV"
+            : ageeml
+              ? "Validar staging"
+              : denue
+                ? "Validar ZIP DENUE"
+                : aps
+                  ? "Validar ZIP APS"
+                  : rsu
+                    ? "Validar ZIP RSU"
                     : rnc
-                      ? "Probe URL GPKG/ZIP RNC del latest (o valida artefacto en staging)"
-                      : "HEAD/probe del ZIP estatal del latest canónico";
+                      ? "Validar RNC"
+                      : "Validar URL ZIP";
+    probe.title = indUm || clues
+      ? "Scrape ficha DGIS + HEAD del XLSX ESTABLECIMIENTO_SALUD_*.xlsx"
+      : indNac
+        ? "Dry-run: listado microdatos ENR + banner Publicación reciente"
+        : indDef
+          ? "Dry-run: listado microdatos EDR + banner Publicación reciente"
+          : indEsc
+            ? "Dry-run: lista años CPV y elige latest (censo) para Educación + ITER"
+            : indAna
+              ? "Dry-run: lista años CPV y elige latest+prev (Educación 04 + alfabetismo prev)"
+              : indEdad
+                ? "Dry-run: lista años CPV y elige latest (censo)"
+                : indCreci
+                  ? "Dry-run: lista años CPV y elige latest + prev + prev_prev (censos)"
+                  : indPob
+                    ? "Dry-run: lista años CPV y elige latest + prev (censos)"
+                    : ageeml
+                      ? "Revisa si ya hay CSV/DBF AGEEML en staging"
+                      : denue
+                        ? "HEAD del ZIP estatal contenidos/masiva/denue/denue_{cve}_shp.zip"
+                        : aps
+                          ? "Probe Range del ZIP nacional servicio_aguas_saneamiento/{upc}_s.zip"
+                          : rsu
+                            ? "Probe Range del ZIP nacional residuos_solidos_urbanos/{upc}_s.zip"
+                            : rnc
+                              ? "Probe URL GPKG/ZIP RNC del latest (o valida artefacto en staging)"
+                              : "HEAD/probe del ZIP estatal del latest canónico";
   }
   if (dl) {
-    dl.textContent = indEdad
-      ? "Descargar CPV latest"
-      : indCreci
-        ? "Descargar CPV triple"
-        : indPob
-          ? "Descargar CPV latest+prev"
-          : ageeml
-            ? "Descargar GAIA/CSV"
-            : denue
-              ? "Descargar DENUE SHP"
-              : aps
-                ? "Descargar APS SHP"
-                : rsu
-                  ? "Descargar RSU SHP"
-                  : clues
-                    ? "Descargar XLSX CLUES"
-                    : rnc
-                      ? "Descargar RNC GPKG/ZIP"
-                      : "Descargar ZIP staging";
-    dl.title = indEdad
-      ? "Descarga tabulado CPV latest (XLSX población) a staging; reusa si ya bajó Población/Crecimiento"
-      : indCreci
-        ? "Descarga tabulados CPV latest+prev+prev_prev (XLSX/XLS) a staging"
-        : indPob
-          ? "Descarga tabulados CPV latest+prev (XLSX/XLS) a staging"
-          : ageeml
-            ? "Descarga localidades estatales vía GAIA wscatgeo → CSV UTF-8"
-            : denue
-              ? "Descarga denue_{cve_ent}_shp.zip (todas las actividades del estado)"
-              : aps
-                ? "Descarga ZIP nacional APS (~5 MB, 5 capas) por UPC de biblioteca"
-                : rsu
-                  ? "Descarga ZIP nacional RSU (~3 MB, 4 capas) por UPC de biblioteca"
-                  : clues
-                    ? "Descarga XLSX nacional DGIS (~26 MB) a staging"
-                    : rnc
-                      ? "Descarga GPKG/ZIP nacional RNC (red_vial) a staging — archivo grande"
-                      : "Descarga el ZIP estatal a staging (progreso en vivo)";
+    dl.textContent = indUm || clues
+      ? "Descargar XLSX CLUES"
+      : indNac
+        ? "Descargar ENR latest"
+        : indDef
+          ? "Descargar EDR latest"
+          : indEsc
+            ? "Descargar Educación + ITER"
+            : indAna
+              ? "Descargar Educación + prev alfabetismo"
+              : indEdad
+                ? "Descargar CPV latest"
+                : indCreci
+                  ? "Descargar CPV triple"
+                  : indPob
+                    ? "Descargar CPV latest+prev"
+                    : ageeml
+                      ? "Descargar GAIA/CSV"
+                      : denue
+                        ? "Descargar DENUE SHP"
+                        : aps
+                          ? "Descargar APS SHP"
+                          : rsu
+                            ? "Descargar RSU SHP"
+                            : rnc
+                              ? "Descargar RNC GPKG/ZIP"
+                              : "Descargar ZIP staging";
+    dl.title = indUm || clues
+      ? "Descarga XLSX nacional DGIS (~26 MB) a staging (compartido con capa c_clues)"
+      : indNac
+        ? "Descarga ZIP DBF nacional de microdatos ENR (latest) a staging"
+        : indDef
+          ? "Descarga ZIP DBF nacional de microdatos EDR (latest) a staging"
+          : indEsc
+            ? "Descarga Educación EUM (XLSX) + ITER entidad (ZIP CSV) del latest CPV a staging"
+            : indAna
+              ? "Descarga Educación entidad+EUM (hoja 04) + prev alfabetismo estatal a staging"
+              : indEdad
+                ? "Descarga tabulado CPV latest (XLSX población) a staging; reusa si ya bajó Población/Crecimiento"
+                : indCreci
+                  ? "Descarga tabulados CPV latest+prev+prev_prev (XLSX/XLS) a staging"
+                  : indPob
+                    ? "Descarga tabulados CPV latest+prev (XLSX/XLS) a staging"
+                    : ageeml
+                      ? "Descarga localidades estatales vía GAIA wscatgeo → CSV UTF-8"
+                      : denue
+                        ? "Descarga denue_{cve_ent}_shp.zip (todas las actividades del estado)"
+                        : aps
+                          ? "Descarga ZIP nacional APS (~5 MB, 5 capas) por UPC de biblioteca"
+                          : rsu
+                            ? "Descarga ZIP nacional RSU (~3 MB, 4 capas) por UPC de biblioteca"
+                            : rnc
+                              ? "Descarga GPKG/ZIP nacional RNC (red_vial) a staging — archivo grande"
+                              : "Descarga el ZIP estatal a staging (progreso en vivo)";
   }
   if (inv) {
     inv.hidden = ageeml || denue || nat || clues || rnc || indMolde;
   }
   if (pkg) {
-    pkg.textContent = indEdad
-      ? "Armar molde edad mediana"
-      : indCreci
-        ? "Armar molde crecimiento"
-        : indPob
-          ? "Armar molde población"
-          : ageeml
-            ? "Empaquetar c_loc_punto"
-            : denue
-              ? "Empaquetar c_denue"
-              : aps
-                ? "Empaquetar c_agua_sanea"
-                : rsu
-                  ? "Empaquetar c_residuo_solido"
-                  : clues
-                    ? "Empaquetar c_clues"
-                    : rnc
-                      ? "Empaquetar c_rnc"
-                      : "Empaquetar bandeja";
-    pkg.title = indEdad
-      ? "CPV latest hoja 04 → molde_socio_edad_mediana.xlsx (descargable)"
-      : indCreci
-        ? "CPV triple → molde_socio_crecimiento.xlsx (descargable)"
-        : indPob
-          ? "CPV latest+prev → molde_socio_poblacion.xlsx (descargable)"
-          : ageeml
-            ? "CSV/DBF → SHP puntos → packages/ageeml-…/c_loc_punto.zip"
-            : denue
-              ? "SHP estatal → packages/denue-…/c_denue.zip"
-              : aps
-                ? "Merge 5 SHP + tipo + filtro cve_ent → packages/aps-…/c_agua_sanea.zip"
-                : rsu
-                  ? "Merge 4 SHP + tipo + filtro cve_ent → packages/rsu-…/c_residuo_solido.zip"
-                  : clues
-                    ? "XLSX → filtro entidad/BAJA → packages/clues-…/c_clues.zip"
-                    : rnc
-                      ? "red_vial + clip geo.c_mun → packages/rnc-…/c_rnc.zip (limpia staging PostGIS)"
-                      : "Empaqueta capas visor → manifest + amigo_key.zip (local)";
+    pkg.textContent = indUm
+      ? "Armar molde unidades médicas"
+      : indEsc
+        ? "Armar moldes escolaridad"
+        : indAna
+          ? "Armar moldes analfabetismo"
+          : indNac
+            ? "Armar moldes nacimientos"
+            : indDef
+              ? "Armar moldes defunciones"
+              : indEdad
+                ? "Armar molde edad mediana"
+                : indCreci
+                  ? "Armar molde crecimiento"
+                  : indPob
+                    ? "Armar molde población"
+                    : ageeml
+                      ? "Empaquetar c_loc_punto"
+                      : denue
+                        ? "Empaquetar c_denue"
+                        : aps
+                          ? "Empaquetar c_agua_sanea"
+                          : rsu
+                            ? "Empaquetar c_residuo_solido"
+                            : clues
+                              ? "Empaquetar c_clues"
+                              : rnc
+                                ? "Empaquetar c_rnc"
+                                : "Empaquetar bandeja";
+    pkg.title = indUm
+      ? "XLSX CLUES → conteo INS ADM → molde_socio_unidades_medicas.xlsx"
+      : indEsc
+        ? "Educación hoja 14 + ITER GRAPROES → molde_socio_escolaridad.xlsx + __nacional"
+        : indAna
+          ? "Educación 04 + prev alfabetismo → molde_socio_analfabetismo.xlsx + __nacional"
+          : indNac
+            ? "DBF ENR → molde_socio_nacimientos.xlsx + __nacional (descargables)"
+            : indDef
+              ? "DBF EDR → molde_socio_defunciones.xlsx + __nacional (descargables)"
+              : indEdad
+                ? "CPV latest hoja 04 → molde_socio_edad_mediana.xlsx (descargable)"
+                : indCreci
+                  ? "CPV triple → molde_socio_crecimiento.xlsx (descargable)"
+                  : indPob
+                    ? "CPV latest+prev → molde_socio_poblacion.xlsx (descargable)"
+                    : ageeml
+                      ? "CSV/DBF → SHP puntos → packages/ageeml-…/c_loc_punto.zip"
+                      : denue
+                        ? "SHP estatal → packages/denue-…/c_denue.zip"
+                      : aps
+                        ? "Merge 5 SHP + tipo + filtro cve_ent → packages/aps-…/c_agua_sanea.zip"
+                        : rsu
+                          ? "Merge 4 SHP + tipo + filtro cve_ent → packages/rsu-…/c_residuo_solido.zip"
+                          : clues
+                            ? "XLSX → filtro entidad/BAJA → packages/clues-…/c_clues.zip"
+                            : rnc
+                              ? "red_vial + clip geo.c_mun → packages/rnc-…/c_rnc.zip (limpia staging PostGIS)"
+                              : "Empaqueta capas visor → manifest + amigo_key.zip (local)";
   }
   if (up) {
     up.hidden = !(ageeml || denue || nat || clues || rnc);
@@ -870,7 +1018,13 @@ function syncSourceChrome() {
               : "Subir CSV UTF-8 o DBF AGEEML a staging";
   }
   const colId = document.getElementById("inegiWatcherItemsColId");
-  if (colId) colId.textContent = ageeml || denue || clues || indMolde ? "Edición" : "UPC";
+  if (colId) {
+    colId.textContent = indVital
+      ? "Año"
+      : ageeml || denue || clues || indMolde
+        ? "Edición"
+        : "UPC";
+  }
   const delBtn = document.getElementById("inegiWatcherDeliverBtn");
   if (delBtn) {
     delBtn.textContent = indMolde
@@ -879,6 +1033,30 @@ function syncSourceChrome() {
     delBtn.title = indMolde
       ? "Data Refresh indicadores: prepare + apply del molde"
       : "Prepare + apply por capa + bootstrap Martin (reconcile_all)";
+  }
+  const xlsxBtn = document.getElementById("inegiWatcherPackageXlsxBtn");
+  const xlsxNatBtn = document.getElementById("inegiWatcherPackageXlsxNacionalBtn");
+  if (xlsxBtn) {
+    xlsxBtn.textContent = indDual
+      ? "Descargar molde municipal"
+      : indMolde
+        ? "Descargar molde"
+        : "Descargar XLSX empaquetado";
+    xlsxBtn.title = indDual
+      ? "Molde municipal (entidad activa). El nacional está en el botón azul al lado."
+      : indMolde
+        ? "Descarga el molde XLSX del paquete (solo lectura)"
+        : "Descarga atributos del paquete empaquetado como XLSX (solo lectura; no altera ZIPs ni entra en Correr todo)";
+  }
+  if (xlsxNatBtn) {
+    xlsxNatBtn.hidden = !indDual;
+    xlsxNatBtn.title = indEsc
+      ? "Molde nacional: ent / nom_ent / graproes (01–32 + Nacional)"
+      : indAna
+        ? "Molde nacional: ent / tasa_an2010 / tasa_an2020 (01–32 + Nacional)"
+        : indDef
+          ? "Molde nacional: ent / defu / por_def_ent (01–32)"
+          : "Molde nacional: ent / naci / por_naci_ent (01–32)";
   }
 }
 
@@ -977,7 +1155,11 @@ function renderCompare(data, runResult) {
                  ? `<div class="mt-1"><a href="${esc(latest.ficha_url)}" target="_blank" rel="noopener">Ficha</a>
              ${
                latest.state_zip_url
-                 ? ` · <a href="${esc(latest.state_zip_url)}" target="_blank" rel="noopener">ZIP estatal (plantilla)</a>`
+                 ? ` · <a href="${esc(latest.state_zip_url)}" target="_blank" rel="noopener">${
+                     isClues() || isIndicadorUnidadesMedicas()
+                       ? "XLSX CLUES"
+                       : "ZIP estatal (plantilla)"
+                   }</a>`
                  : ""
              }</div>`
                  : ""
@@ -1204,21 +1386,35 @@ function renderDownload(data, actionResult) {
           }</li>`;
         })
         .join("");
-      const moldTpl = isIndicadorEdadMediana()
-        ? "socio_edad_mediana"
-        : isIndicadorCrecimiento()
-          ? "socio_crecimiento"
-          : "socio_poblacion";
-      const moldYears = isIndicadorEdadMediana()
+      const moldTpl = isIndicadorEscolaridad()
+        ? "socio_escolaridad (+ nacional)"
+        : isIndicadorAnalfabetismo()
+          ? "socio_analfabetismo (+ nacional)"
+          : isIndicadorEdadMediana()
+            ? "socio_edad_mediana"
+            : isIndicadorCrecimiento()
+              ? "socio_crecimiento"
+              : isIndicadorNacimientos()
+                ? "socio_nacimientos (+ nacional)"
+                : isIndicadorDefunciones()
+                  ? "socio_defunciones (+ nacional)"
+                  : isIndicadorUnidadesMedicas()
+                    ? "socio_unidades_medicas"
+                    : "socio_poblacion";
+      const moldYears = isIndicadorEscolaridad() || isIndicadorEdadMediana()
         ? "latest"
         : isIndicadorCrecimiento()
           ? "latest+prev+prev_prev"
           : "latest+prev";
-      const dlHint = isIndicadorEdadMediana()
-        ? "Descargar CPV latest"
-        : isIndicadorCrecimiento()
-          ? "Descargar CPV triple"
-          : "Descargar CPV latest+prev";
+      const dlHint = isIndicadorEscolaridad()
+        ? "Descargar Educación + ITER"
+        : isIndicadorAnalfabetismo()
+          ? "Descargar Educación + prev alfabetismo"
+          : isIndicadorEdadMediana()
+            ? "Descargar CPV latest"
+            : isIndicadorCrecimiento()
+              ? "Descargar CPV triple"
+              : "Descargar CPV latest+prev";
       detailHtml = `
         <div class="mt-2">Destino: molde <code>${moldTpl}</code> · ${moldYears} CPV</div>
         ${
@@ -1364,6 +1560,15 @@ function resolveDeliverSummary(progress, actionResult, lastDeliver) {
   );
 }
 
+function isIndicatorDeliverSummary(summary) {
+  if (!summary || typeof summary !== "object") return false;
+  return (
+    summary.kind === "indicator_mold" ||
+    (Array.isArray(summary.scopes) && summary.scopes.length > 0) ||
+    Boolean(summary.template_id && summary.data_year != null && !summary.reconcile)
+  );
+}
+
 function layersTableHtml(layers) {
   const rows = Array.isArray(layers) ? layers : [];
   if (!rows.length) return `<p class="text-muted mb-0">Sin capas en el resumen.</p>`;
@@ -1403,6 +1608,62 @@ function layersTableHtml(layers) {
         <tbody>${trs}</tbody>
       </table>
     </div>`;
+}
+
+function indicatorScopesTableHtml(scopes) {
+  const rows = Array.isArray(scopes) ? scopes : [];
+  if (!rows.length) return `<p class="text-muted mb-0">Sin ámbitos en el resumen.</p>`;
+  const trs = rows
+    .map((x) => {
+      const metrics = Array.isArray(x.metrics) ? x.metrics.join(", ") : "";
+      return `<tr>
+        <td><span class="badge text-bg-secondary">${esc(x.scope || "—")}</span>
+          <div><code class="small">${esc(x.template_id || x.amigo_key || "—")}</code></div>
+        </td>
+        <td class="text-end">${fmtCount(x.rows_in)}</td>
+        <td class="text-end text-success">${fmtCount(x.upserts_inserted)}</td>
+        <td class="text-end">${fmtCount(x.upserts_updated)}</td>
+        <td class="text-end fw-semibold">${fmtCount(x.cells_written)}</td>
+        <td class="text-muted small">
+          <code>${esc(String(x.job_id || "").slice(0, 10))}${x.job_id ? "…" : ""}</code>
+          ${metrics ? `<div class="text-muted">${esc(metrics)}</div>` : ""}
+          ${x.periodo ? `<div>periodo <code>${esc(String(x.periodo))}</code></div>` : ""}
+        </td>
+      </tr>`;
+    })
+    .join("");
+  return `
+    <div class="table-responsive">
+      <table class="table table-sm table-striped align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Ámbito / plantilla</th>
+            <th class="text-end">Filas molde</th>
+            <th class="text-end">Insertadas</th>
+            <th class="text-end">Actualizadas</th>
+            <th class="text-end">Celdas</th>
+            <th>Job / métricas</th>
+          </tr>
+        </thead>
+        <tbody>${trs}</tbody>
+      </table>
+    </div>`;
+}
+
+function catalogPatchBannerHtml(patch) {
+  if (!patch || typeof patch !== "object") return "";
+  if (patch.ok === false || patch.error) {
+    return `<div class="alert alert-warning py-1 px-2 mt-2 mb-0 small">
+      Aviso ficha/catálogo: ${esc(patch.error || "patch falló")}
+    </div>`;
+  }
+  const title = patch.presentation_title || patch.title || "";
+  return `<div class="alert alert-info py-1 px-2 mt-2 mb-0 small">
+    Ficha actualizada
+    ${patch.data_year != null ? ` · año <code>${esc(String(patch.data_year))}</code>` : ""}
+    ${patch.published_at ? ` · pub <code>${esc(patch.published_at)}</code>` : ""}
+    ${title ? ` · ${esc(title)}` : ""}.
+  </div>`;
 }
 
 function cleanupBannerHtml(cleanup) {
@@ -1446,10 +1707,43 @@ function deliverSummaryHtml(summary, { compact = false } = {}) {
   if (!summary) return "";
   const st = String(summary.status || "delivered");
   const ok = st !== "error";
+  const ind = isIndicatorDeliverSummary(summary);
   const layers = summary.layers_applied || [];
+  const scopes = summary.scopes || [];
   const recon = summary.reconcile || {};
-  const finished = formatCdmx(summary.finished_at);
+  const finished = formatCdmx(summary.finished_at || summary.ran_at);
   const path = summary.report_path || summary.package_report_path || "";
+  const totals = summary.totals || {};
+  if (ind) {
+    const nScopes = scopes.length || layers.length || totals.scopes || 0;
+    return `
+    <div class="alert ${ok ? "alert-success" : "alert-danger"} py-2 px-3 mb-2" role="status">
+      ${statusBadge(st)} Indicador aplicado
+      · <code>${esc(summary.package_id || "—")}</code>
+      ${summary.data_year != null ? ` · año <strong>${esc(String(summary.data_year))}</strong>` : ""}
+      · ${esc(String(nScopes))} ámbito(s)
+      ${totals.cells_written != null ? ` · ${esc(String(totals.cells_written))} celdas` : ""}
+      · ${esc(finished)}
+    </div>
+    ${
+      summary.message
+        ? `<div class="small text-muted mb-2">${esc(summary.message)}</div>`
+        : ""
+    }
+    ${
+      scopes.length
+        ? indicatorScopesTableHtml(compact ? scopes.slice(0, 4) : scopes)
+        : layersTableHtml(compact ? layers.slice(0, 4) : layers)
+    }
+    <div class="small text-muted mt-2">
+      Data Refresh (AMIGO valor)
+      ${path ? ` · reporte: <code class="text-break">${esc(path)}</code>` : ""}
+    </div>
+    ${catalogPatchBannerHtml(summary.catalog_patch)}
+    ${lastKnownBannerHtml(summary)}
+    ${cleanupBannerHtml(summary.cleanup)}
+    ${compact ? stagingActionsHtml() : ""}`;
+  }
   return `
     <div class="alert ${ok ? (st.includes("warning") ? "alert-warning" : "alert-success") : "alert-danger"} py-2 px-3 mb-2" role="status">
       ${statusBadge(st)} Entrega a AMIGO ${ok ? "completada con éxito" : "con error"}
@@ -1518,12 +1812,18 @@ function openDeliverSummaryModal(summary) {
   const dlg = document.getElementById("inegiWatcherDeliverDialog");
   const body = document.getElementById("inegiWatcherDeliverDialogBody");
   if (!dlg || !body || !summary) return;
+  const ind = isIndicatorDeliverSummary(summary);
   body.innerHTML = `
-    <p class="mb-2">Comparación tipo Data Refresh: registros en producción <em>antes</em>,
-      conteo en staging tras importar, delta y conteo <em>después</em> del swap.</p>
+    <p class="mb-2">${
+      ind
+        ? "Resumen Data Refresh del molde: filas del Excel, celdas insertadas/actualizadas en <code>indicadores.valor</code> (municipal y/o nacional) y patch de ficha."
+        : "Comparación tipo Data Refresh: registros en producción <em>antes</em>, conteo en staging tras importar, delta y conteo <em>después</em> del swap."
+    }</p>
     ${deliverSummaryHtml(summary, { compact: false })}
     <p class="small text-muted mt-3 mb-0">Queda guardado en staging bajo
-      <code>deliver_reports/</code> (y <code>deliver_report.json</code> junto al paquete)
+      <code>deliver_reports/</code>${
+        ind ? "" : " (y <code>deliver_report.json</code> junto al paquete)"
+      }
       para consultarlo después con «Ver resumen».</p>`;
   if (typeof dlg.showModal === "function") dlg.showModal();
   else dlg.setAttribute("open", "open");
@@ -1710,30 +2010,81 @@ async function runInventory() {
 function packageXlsxActionsHtml(packageId) {
   const pid = packageId ? String(packageId) : "";
   const indMolde = isIndicadorMolde();
-  const moldName = isIndicadorEdadMediana()
-    ? "molde_socio_edad_mediana.xlsx"
-    : isIndicadorCrecimiento()
-      ? "molde_socio_crecimiento.xlsx"
-      : "molde_socio_poblacion.xlsx";
+  const indDual = isIndicadorDualMold();
+  const moldStem = isIndicadorNacimientos()
+    ? "molde_socio_nacimientos"
+    : isIndicadorDefunciones()
+      ? "molde_socio_defunciones"
+      : isIndicadorEscolaridad()
+        ? "molde_socio_escolaridad"
+        : isIndicadorAnalfabetismo()
+          ? "molde_socio_analfabetismo"
+          : null;
+  const munMetric = isIndicadorEscolaridad()
+    ? "graproes"
+    : isIndicadorAnalfabetismo()
+      ? "tasa_an_red"
+      : isIndicadorDefunciones()
+        ? "por_def_mun"
+        : "por_naci_mun";
+  const natMetrics = isIndicadorEscolaridad()
+    ? "ent / graproes"
+    : isIndicadorAnalfabetismo()
+      ? "ent / tasa_an2010 / tasa_an2020"
+      : isIndicadorDefunciones()
+        ? "ent / defu / por_def_ent"
+        : "ent / naci / por_naci_ent";
+  const moldName = moldStem
+    ? `${moldStem}.xlsx`
+    : isIndicadorEdadMediana()
+      ? "molde_socio_edad_mediana.xlsx"
+      : isIndicadorCrecimiento()
+        ? "molde_socio_crecimiento.xlsx"
+        : "molde_socio_poblacion.xlsx";
+  const dualVital = indDual
+    ? `
+      <button type="button" class="btn btn-sm btn-outline-dark" data-iw-xlsx-pkg="${esc(pid)}" data-iw-mold="municipal" title="Descargar molde municipal (cve_mun / ${munMetric})">
+        Molde municipal
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-primary" data-iw-xlsx-pkg="${esc(pid)}" data-iw-mold="nacional" title="Descargar molde nacional (${natMetrics} · 01–32)">
+        Molde nacional
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-iw-xlsx-pkg-force="${esc(pid)}" data-iw-mold="municipal" title="Regenerar caché municipal y descargar">
+        Regenerar municipal
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-iw-xlsx-pkg-force="${esc(pid)}" data-iw-mold="nacional" title="Regenerar caché nacional y descargar">
+        Regenerar nacional
+      </button>`
+    : `
+      <button type="button" class="btn btn-sm btn-outline-dark" data-iw-xlsx-pkg="${esc(pid)}" title="${
+        indMolde ? `Descargar ${moldName}` : "Descargar XLSX del paquete"
+      }">
+        ${indMolde ? "Descargar molde" : "Descargar XLSX"}
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-iw-xlsx-pkg-force="${esc(pid)}" data-iw-mold="municipal" title="Regenerar caché y descargar">
+        Regenerar XLSX
+      </button>`;
   return `
     <div class="border rounded px-2 py-2 mt-2 bg-light">
       <div class="fw-semibold small mb-1">${
-        indMolde ? "Descargar molde (XLSX)" : "Exportar empaquetado (XLSX)"
+        indDual
+          ? "Descargar moldes (XLSX)"
+          : indMolde
+            ? "Descargar molde (XLSX)"
+            : "Exportar empaquetado (XLSX)"
       }</div>
       <div class="text-muted small mb-2">${
-        indMolde
-          ? `Copia de ${moldName} · no altera el paquete · fuera de «Correr todo»`
-          : "Atributos del SHP empaquetado · no modifica ZIPs · fuera de «Correr todo»"
+        indDual
+          ? `Municipal = entidad activa (<code>cve_mun</code>). Nacional = 01–32 (<code>${natMetrics.replace(
+              / \/ /g,
+              "</code>/<code>"
+            )}</code>). Archivo: <code>${moldStem}[__nacional].xlsx</code>.`
+          : indMolde
+            ? `Copia de ${moldName} · no altera el paquete · fuera de «Correr todo»`
+            : "Atributos del SHP empaquetado · no modifica ZIPs · fuera de «Correr todo»"
       }</div>
       <div class="d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-sm btn-outline-dark" data-iw-xlsx-pkg="${esc(pid)}" title="${
-          indMolde ? `Descargar ${moldName}` : "Descargar XLSX del paquete"
-        }">
-          ${indMolde ? "Descargar molde" : "Descargar XLSX"}
-        </button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-iw-xlsx-pkg-force="${esc(pid)}" title="Regenerar caché y descargar">
-          Regenerar XLSX
-        </button>
+        ${dualVital}
       </div>
       <div class="text-muted small mt-1" data-iw-xlsx-hint></div>
     </div>`;
@@ -1743,17 +2094,32 @@ function bindPackageXlsxButtons(root) {
   const scope = root || document;
   scope.querySelectorAll("[data-iw-xlsx-pkg]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      void downloadPackageXlsx({ packageId: btn.getAttribute("data-iw-xlsx-pkg") || "", force: false, hintEl: scope.querySelector("[data-iw-xlsx-hint]") });
+      void downloadPackageXlsx({
+        packageId: btn.getAttribute("data-iw-xlsx-pkg") || "",
+        force: false,
+        mold: btn.getAttribute("data-iw-mold") || "municipal",
+        hintEl: scope.querySelector("[data-iw-xlsx-hint]"),
+      });
     });
   });
   scope.querySelectorAll("[data-iw-xlsx-pkg-force]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      void downloadPackageXlsx({ packageId: btn.getAttribute("data-iw-xlsx-pkg-force") || "", force: true, hintEl: scope.querySelector("[data-iw-xlsx-hint]") });
+      void downloadPackageXlsx({
+        packageId: btn.getAttribute("data-iw-xlsx-pkg-force") || "",
+        force: true,
+        mold: btn.getAttribute("data-iw-mold") || "municipal",
+        hintEl: scope.querySelector("[data-iw-xlsx-hint]"),
+      });
     });
   });
 }
 
-async function downloadPackageXlsx({ packageId = "", force = false, hintEl = null } = {}) {
+async function downloadPackageXlsx({
+  packageId = "",
+  force = false,
+  mold = "municipal",
+  hintEl = null,
+} = {}) {
   const hint =
     hintEl || document.querySelector("#inegiWatcherDownloadBody [data-iw-xlsx-hint]");
   const setHint = (msg, isErr) => {
@@ -1761,21 +2127,45 @@ async function downloadPackageXlsx({ packageId = "", force = false, hintEl = nul
     hint.className = `small mt-1 ${isErr ? "text-danger" : "text-muted"}`;
     hint.textContent = msg;
   };
-  setHint(force ? "Regenerando XLSX…" : "Preparando descarga XLSX…", false);
-  const q = {};
+  const moldScope = mold === "nacional" ? "nacional" : "municipal";
+  setHint(
+    force
+      ? `Regenerando XLSX (${moldScope})…`
+      : `Preparando descarga XLSX (${moldScope})…`,
+    false
+  );
+  const q = { mold: moldScope };
   if (packageId) q.package_id = packageId;
   if (force) q.force = "true";
   const path = iwUrl("/api/admin/inegi-watcher/package/xlsx", q);
-  const res = await adminDownloadBlob(path, {
-    filename: packageId ? `${packageId}.xlsx` : undefined,
-  });
+  // Nombre inequívoco del molde fuente (no el id de paquete).
+  const forcedName = isIndicadorNacimientos()
+    ? moldScope === "nacional"
+      ? "molde_socio_nacimientos__nacional.xlsx"
+      : "molde_socio_nacimientos.xlsx"
+    : isIndicadorDefunciones()
+      ? moldScope === "nacional"
+        ? "molde_socio_defunciones__nacional.xlsx"
+        : "molde_socio_defunciones.xlsx"
+      : isIndicadorEscolaridad()
+        ? moldScope === "nacional"
+          ? "molde_socio_escolaridad__nacional.xlsx"
+          : "molde_socio_escolaridad.xlsx"
+        : isIndicadorAnalfabetismo()
+          ? moldScope === "nacional"
+            ? "molde_socio_analfabetismo__nacional.xlsx"
+            : "molde_socio_analfabetismo.xlsx"
+          : packageId
+            ? `${packageId}${moldScope === "nacional" ? "__nacional" : ""}.xlsx`
+            : undefined;
+  const res = await adminDownloadBlob(path, { filename: forcedName });
   if (!res.ok) {
     const msg = res.message || "No se pudo descargar el XLSX. Empaquete primero.";
     setHint(msg, true);
     if (!hint) window.alert(msg);
     return;
   }
-  setHint(`Descargado: ${res.filename || "paquete.xlsx"}`, false);
+  setHint(`Descargado: ${res.filename || "paquete.xlsx"} (${moldScope})`, false);
 }
 
 function renderPackageResult(data) {
@@ -1830,6 +2220,30 @@ function renderPackageResult(data) {
     )
     .join("");
   const pid = pkg.package_id || data.package_id || "";
+  const moldsBits = [
+    pkg.mold_path || data.mold_path
+      ? `<li>Municipal: <code>${esc(
+          String(pkg.mold_path || data.mold_path).split(/[\\/]/).pop()
+        )}</code>${
+          pkg.rows != null || data.rows != null
+            ? ` · ${esc(String(pkg.rows ?? data.rows))} filas`
+            : ""
+        }</li>`
+      : "",
+    pkg.mold_path_nacional || data.mold_path_nacional
+      ? `<li>Nacional: <code>${esc(
+          String(pkg.mold_path_nacional || data.mold_path_nacional)
+            .split(/[\\/]/)
+            .pop()
+        )}</code>${
+          pkg.rows_nacional != null || data.rows_nacional != null
+            ? ` · ${esc(String(pkg.rows_nacional ?? data.rows_nacional))} ents`
+            : ""
+        }</li>`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("");
   body.innerHTML = `
     <div class="alert alert-success py-2 px-3 mb-2" role="status">
       ${statusBadge(data.status)} ${esc(data.message || "Paquete listo.")}
@@ -1837,12 +2251,29 @@ function renderPackageResult(data) {
     <div>package_id: <strong>${esc(pid || "—")}</strong></div>
     <div class="text-muted text-break small">${esc(pkg.package_dir || data.package_dir || "")}</div>
     ${list ? `<ul class="mb-0 ps-3 mt-2">${list}</ul>` : ""}
+    ${moldsBits ? `<ul class="mb-0 ps-3 mt-2 small">${moldsBits}</ul>` : ""}
     ${packageXlsxActionsHtml(pid)}
     <div class="mt-2">
       <button type="button" class="btn btn-sm btn-success" id="inegiWatcherDeliverFromPkgBtn">
-        Aplicar a AMIGO (completo)
+        ${
+          isIndicadorMolde()
+            ? "Aplicar indicador (Data Refresh)"
+            : "Aplicar a AMIGO (completo)"
+        }
       </button>
-      <div class="text-muted small mt-1">Prepare → apply por capa → bootstrap Martin (vistas/índices).</div>
+      <div class="text-muted small mt-1">${
+        isIndicadorNacimientos()
+          ? "Data Refresh dual: molde municipal + molde nacional (ent/naci)."
+          : isIndicadorDefunciones()
+            ? "Data Refresh dual: molde municipal + molde nacional (ent/defu)."
+            : isIndicadorEscolaridad()
+              ? "Data Refresh dual: molde municipal + molde nacional (graproes)."
+              : isIndicadorAnalfabetismo()
+                ? "Data Refresh dual: molde municipal + molde nacional (tasas analfabetismo)."
+                : isIndicadorMolde()
+                  ? "Data Refresh indicadores: prepare + apply del molde."
+                  : "Prepare → apply por capa → bootstrap Martin (vistas/índices)."
+      }</div>
     </div>`;
   document.getElementById("inegiWatcherDeliverFromPkgBtn")?.addEventListener("click", () => {
     void runDeliver({ packageId: pid });
@@ -2007,21 +2438,41 @@ async function runFullPipelineUi() {
   stopDeliverPoll();
   stopPipelinePoll();
   const ok = window.confirm(
-    isIndicadorEdadMediana()
-      ? "¿Correr TODO el pipe de Edad mediana?\n\n" +
-          "dry-run CPV → descargar latest → armar molde_socio_edad_mediana (hoja 04) → Data Refresh.\n" +
+    isIndicadorEscolaridad()
+      ? "¿Correr TODO el pipe de Escolaridad?\n\n" +
+          "dry-run CPV → Educación EUM + ITER entidad → moldes socio_escolaridad (+ nacional) → Data Refresh dual.\n" +
           "Escribe en indicadores (AMIGO)."
-      : isIndicadorCrecimiento()
-        ? "¿Correr TODO el pipe de Crecimiento?\n\n" +
-            "dry-run CPV → descargar latest+prev+prev_prev → armar molde_socio_crecimiento → Data Refresh.\n" +
+      : isIndicadorAnalfabetismo()
+        ? "¿Correr TODO el pipe de Analfabetismo?\n\n" +
+            "dry-run CPV → Educación entidad+EUM (04) + prev alfabetismo → moldes socio_analfabetismo (+ nacional) → Data Refresh dual.\n" +
             "Escribe en indicadores (AMIGO)."
-        : isIndicadorPoblacion()
-          ? "¿Correr TODO el pipe de Población?\n\n" +
-              "dry-run CPV → descargar tabulados latest+prev → armar molde_socio_poblacion → Data Refresh.\n" +
+        : isIndicadorEdadMediana()
+          ? "¿Correr TODO el pipe de Edad mediana?\n\n" +
+              "dry-run CPV → descargar latest → armar molde_socio_edad_mediana (hoja 04) → Data Refresh.\n" +
               "Escribe en indicadores (AMIGO)."
-          : "¿Correr TODO el pipe?\n\n" +
-              "dry-run → descargar ZIP → inventariar → empaquetar → apply+bootstrap → limpieza staging.\n" +
-              "Escribe en AMIGO operativo."
+          : isIndicadorCrecimiento()
+            ? "¿Correr TODO el pipe de Crecimiento?\n\n" +
+                "dry-run CPV → descargar latest+prev+prev_prev → armar molde_socio_crecimiento → Data Refresh.\n" +
+                "Escribe en indicadores (AMIGO)."
+          : isIndicadorPoblacion()
+            ? "¿Correr TODO el pipe de Población?\n\n" +
+                "dry-run CPV → descargar tabulados latest+prev → armar molde_socio_poblacion → Data Refresh.\n" +
+                "Escribe en indicadores (AMIGO)."
+            : isIndicadorNacimientos()
+              ? "¿Correr TODO el pipe de Nacimientos?\n\n" +
+                  "dry-run ENR → ZIP DBF → moldes socio_nacimientos (+ nacional) → Data Refresh dual.\n" +
+                  "Escribe en indicadores (AMIGO)."
+              : isIndicadorDefunciones()
+                ? "¿Correr TODO el pipe de Defunciones?\n\n" +
+                    "dry-run EDR → ZIP DBF → moldes socio_defunciones (+ nacional) → Data Refresh dual.\n" +
+                    "Escribe en indicadores (AMIGO)."
+                : isIndicadorUnidadesMedicas()
+                  ? "¿Correr TODO el pipe de Unidades médicas?\n\n" +
+                      "dry-run CLUES → XLSX → molde socio_unidades_medicas → Data Refresh.\n" +
+                      "Escribe en indicadores (AMIGO)."
+                  : "¿Correr TODO el pipe?\n\n" +
+                      "dry-run → descargar ZIP → inventariar → empaquetar → apply+bootstrap → limpieza staging.\n" +
+                      "Escribe en AMIGO operativo."
   );
   if (!ok) return;
   const body = document.getElementById("inegiWatcherDownloadBody");
@@ -2281,10 +2732,175 @@ async function runDeleteStaging() {
   await refreshPanel();
 }
 
+function stepsLineHtml(steps) {
+  const rows = Array.isArray(steps) ? steps : [];
+  if (!rows.length) return "";
+  return rows
+    .map((s) => {
+      const st = s.status != null ? String(s.status) : s.ok === false ? "error" : "ok";
+      return `<code>${esc(s.step || "?")}</code>:${esc(st)}`;
+    })
+    .join(" · ");
+}
+
+function renderRunsList(payload) {
+  const body = document.getElementById("inegiWatcherRunsBody");
+  if (!body) return;
+  const runs = Array.isArray(payload?.runs) ? payload.runs : [];
+  if (!runs.length) {
+    body.innerHTML = `<p class="text-muted mb-0">Sin corridas registradas aún. Aparecen al terminar «Correr todo» (o un pipe con error).</p>`;
+    return;
+  }
+  const trs = runs
+    .map((r) => {
+      const st = String(r.status || (r.ok === false ? "error" : "—"));
+      const when = formatCdmx(r.finished_at);
+      const upc = r.upc != null ? String(r.upc) : "—";
+      return `<tr>
+        <td class="text-nowrap">${esc(when)}</td>
+        <td>${statusBadge(st)}</td>
+        <td><code>${esc(upc)}</code></td>
+        <td class="text-muted">${esc(r.trigger || "—")}</td>
+        <td class="text-break">${esc(r.message || "")}</td>
+        <td>
+          <button type="button" class="btn btn-sm btn-outline-primary py-0" data-iw-run-id="${esc(
+            r.run_id || ""
+          )}">Ver</button>
+        </td>
+      </tr>`;
+    })
+    .join("");
+  body.innerHTML = `
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Cuándo</th>
+            <th>Estado</th>
+            <th>Edición</th>
+            <th>Origen</th>
+            <th>Mensaje</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>${trs}</tbody>
+      </table>
+    </div>
+    <div class="text-muted small mt-1">${esc(String(payload.total ?? runs.length))} en historial (máx. recientes).</div>`;
+  body.querySelectorAll("[data-iw-run-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      void openRunDetail(btn.getAttribute("data-iw-run-id") || "");
+    });
+  });
+}
+
+function openRunDetailDialog(run) {
+  const dlg = document.getElementById("inegiWatcherRunDialog");
+  const body = document.getElementById("inegiWatcherRunDialogBody");
+  if (!dlg || !body || !run) return;
+  const steps = Array.isArray(run.steps) ? run.steps : [];
+  const stepsRows = steps
+    .map(
+      (s) => `<tr>
+        <td><code>${esc(s.step || "—")}</code></td>
+        <td>${statusBadge(s.status != null ? s.status : s.ok === false ? "error" : "ok")}</td>
+        <td class="text-muted text-break">${esc(
+          s.message || (s.ok === false ? "falló" : "")
+        )}</td>
+      </tr>`
+    )
+    .join("");
+  body.innerHTML = `
+    <div class="mb-2">
+      ${statusBadge(run.status || "—")}
+      <code>${esc(run.run_id || "—")}</code>
+      · ${esc(formatCdmx(run.finished_at))}
+      ${run.trigger ? ` · ${esc(run.trigger)}` : ""}
+      ${run.pipeline_kind ? ` · <code>${esc(run.pipeline_kind)}</code>` : ""}
+    </div>
+    <p class="mb-2">${esc(run.message || "")}</p>
+    ${
+      run.error
+        ? `<div class="alert alert-danger py-1 px-2 small">${esc(run.error)}</div>`
+        : ""
+    }
+    ${
+      steps.length
+        ? `<div class="table-responsive mb-2">
+            <table class="table table-sm mb-0">
+              <thead><tr><th>Paso</th><th>Estado</th><th>Nota</th></tr></thead>
+              <tbody>${stepsRows}</tbody>
+            </table>
+          </div>
+          <div class="small text-muted mb-2">${stepsLineHtml(steps)}</div>`
+        : ""
+    }
+    ${
+      run.deliver_totals
+        ? `<div class="small">Entrega: ${esc(
+            JSON.stringify(run.deliver_totals)
+          )}${
+            run.deliver_package_id
+              ? ` · pkg <code>${esc(run.deliver_package_id)}</code>`
+              : ""
+          }</div>`
+        : ""
+    }
+    ${
+      run.data_year != null
+        ? `<div class="small text-muted">data_year <code>${esc(
+            String(run.data_year)
+          )}</code></div>`
+        : ""
+    }`;
+  if (typeof dlg.showModal === "function") dlg.showModal();
+  else dlg.setAttribute("open", "open");
+}
+
+function closeRunDetailDialog() {
+  const dlg = document.getElementById("inegiWatcherRunDialog");
+  if (!dlg) return;
+  if (typeof dlg.close === "function") dlg.close();
+  else dlg.removeAttribute("open");
+}
+
+async function openRunDetail(runId) {
+  if (!runId) return;
+  const res = await iwFetch(`/api/admin/inegi-watcher/runs/${encodeURIComponent(runId)}`);
+  if (!fetchOk(res)) {
+    window.alert(fetchErrMsg(res, "No se pudo cargar la corrida."));
+    return;
+  }
+  openRunDetailDialog(res.data?.run || res.data);
+}
+
+async function refreshRuns() {
+  const body = document.getElementById("inegiWatcherRunsBody");
+  if (body) body.innerHTML = `<p class="text-muted mb-0">Cargando historial…</p>`;
+  const res = await iwFetch("/api/admin/inegi-watcher/runs?limit=20");
+  if (!fetchOk(res)) {
+    if (body) {
+      body.innerHTML = `<p class="text-danger mb-0">${esc(
+        fetchErrMsg(res, "No se pudo cargar el historial")
+      )}</p>`;
+    }
+    return;
+  }
+  renderRunsList(res.data || {});
+}
+
 async function refreshPanel() {
+  const seq = ++panelSeq;
+  const sid = currentSourceId;
   const statusBody = document.getElementById("inegiWatcherStatusBody");
   if (statusBody) statusBody.innerHTML = `<p class="text-muted mb-0">Cargando…</p>`;
+  const itemsBody = document.getElementById("inegiWatcherItemsBody");
+  if (itemsBody) {
+    itemsBody.innerHTML = `<tr><td colspan="4" class="text-muted px-3">Cargando…</td></tr>`;
+  }
+  void refreshRuns();
   const res = await iwFetch("/api/admin/inegi-watcher/status");
+  if (seq !== panelSeq || currentSourceId !== sid) return;
   if (res.networkError) {
     if (statusBody) {
       statusBody.innerHTML = `<p class="text-danger mb-0">No se pudo contactar al API.</p>`;
@@ -2299,6 +2915,8 @@ async function refreshPanel() {
     return;
   }
   const data = res.data || {};
+  // Defensa extra: el API devuelve source_id; no pintar otra fuente.
+  if (data.source_id && data.source_id !== sid) return;
   if (data.last_deliver) lastDeliverSummary = data.last_deliver;
   renderStatus(data);
   renderCompare(data);
@@ -2325,10 +2943,17 @@ async function refreshPanel() {
     Boolean(data.last_package?.package_dir);
   const deliverInFlight =
     data.deliver_in_progress || isDeliverActive(data.deliver_progress);
-  // No rehidratar el panel «delivered» solo por last_deliver tras borrar staging (F5)
+  // SHP: no rehidratar solo por last_deliver tras borrar staging (F5).
+  // Indicadores: el resumen vive en deliver_reports aunque el paquete se limpie.
+  const lastDel = data.last_deliver;
+  const isIndicatorDeliver =
+    lastDel?.kind === "indicator_mold" ||
+    Boolean(lastDel?.scopes?.length) ||
+    Boolean(lastDel?.template_id && lastDel?.data_year != null);
   const showDeliverPanel =
     deliverInFlight ||
-    (Boolean(data.last_deliver?.layers_applied?.length) && stagingAlive);
+    (Boolean(lastDel?.layers_applied?.length) && stagingAlive) ||
+    (isIndicatorDeliver && Boolean(lastDel));
   if (showDeliverPanel) {
     const prev = deliverModalShownFor;
     if (data.last_deliver?.finished_at) {
@@ -2388,6 +3013,8 @@ async function refreshPanel() {
 }
 
 async function runDryRun(acceptLatest) {
+  const sid = currentSourceId;
+  const seqAtStart = panelSeq;
   const statusBody = document.getElementById("inegiWatcherStatusBody");
   if (statusBody) statusBody.innerHTML = `<p class="text-muted mb-0">Ejecutando dry-run…</p>`;
   const res = await iwFetch("/api/admin/inegi-watcher/run", {
@@ -2395,6 +3022,11 @@ async function runDryRun(acceptLatest) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ force: true, accept_latest: Boolean(acceptLatest) }),
   });
+  // Si el usuario cambió de pestaña, no pintar resultados de la fuente anterior.
+  if (currentSourceId !== sid) {
+    void refreshPanel();
+    return;
+  }
   if (!fetchOk(res)) {
     if (statusBody) {
       statusBody.innerHTML = `<p class="text-danger mb-0">${esc(fetchErrMsg(res, "Error en dry-run"))}</p>`;
@@ -2402,7 +3034,12 @@ async function runDryRun(acceptLatest) {
     return;
   }
   const data = res.data || {};
+  if (data.source_id && data.source_id !== sid) {
+    void refreshPanel();
+    return;
+  }
   await refreshPanel();
+  if (currentSourceId !== sid || panelSeq < seqAtStart) return;
   renderItems(data.items || []);
   renderCompare({ last_known: data.last_known, last_run: data }, data);
   if (statusBody && data.message) {
@@ -2421,6 +3058,10 @@ async function saveProfile(ev) {
     catalog_fetch_url: document.getElementById("iwCatalogFetchUrl")?.value?.trim(),
     scrape_mode: (() => {
       const v = document.getElementById("iwScrapeMode")?.value?.trim();
+      if (isIndicadorNacimientos()) return v || "enr_microdatos";
+      if (isIndicadorDefunciones()) return v || "edr_microdatos";
+      if (isIndicadorEscolaridad()) return v || "cpv_escolaridad";
+      if (isIndicadorAnalfabetismo()) return v || "cpv_analfabetismo";
       if (isIndicadorEdadMediana()) return v || "cpv_years_latest";
       if (isIndicadorCrecimiento()) return v || "cpv_years_triple";
       if (isIndicadorPoblacion()) return v || "cpv_years";
@@ -2498,6 +3139,7 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
         if (sid === currentSourceId) return;
         currentSourceId = sid;
         currentFamilyId = familyOfSource(sid);
+        panelSeq += 1; // invalida status/dry-run en vuelo de la fuente anterior
         document.querySelectorAll("#inegiWatcherSourceTabs .nav-link").forEach((el) => {
           el.classList.toggle("active", el.getAttribute("data-source-id") === sid);
         });
@@ -2547,6 +3189,7 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
       const fid = btn.getAttribute("data-family-id") || "visor";
       if (fid === currentFamilyId) return;
       currentFamilyId = fid;
+      panelSeq += 1;
       document.querySelectorAll("#inegiWatcherFamilyTabs .nav-link").forEach((el) => {
         el.classList.toggle("active", el.getAttribute("data-family-id") === fid);
       });
@@ -2581,7 +3224,9 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
     void runDryRun(true);
   });
   document.getElementById("inegiWatcherProbeBtn")?.addEventListener("click", () => {
-    if (isIndicadorMolde()) {
+    // CPV/ENR/EDR/UM: dry-run de fuente (no HEAD de ZIP Marco).
+    // CLUES espacial: también dry-run scrape DGIS (no validar ZIP estatal).
+    if (isIndicadorMolde() || isClues()) {
       void runDryRun(false);
       return;
     }
@@ -2589,6 +3234,34 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
   });
   document.getElementById("inegiWatcherDownloadBtn")?.addEventListener("click", () => {
     void (async () => {
+      if (isIndicadorEscolaridad()) {
+        if (
+          !window.confirm(
+            "¿Descargar Educación EUM + ITER de la entidad activa a staging?\n" +
+              "Origen: portal INEGI CPV (tabulados Educación + datos abiertos ITER).\n" +
+              "Luego arme moldes socio_escolaridad (+ nacional) y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isIndicadorAnalfabetismo()) {
+        if (
+          !window.confirm(
+            "¿Descargar Educación entidad+EUM (hoja 04) + prev alfabetismo a staging?\n" +
+              "Origen: portal INEGI CPV (tabulados Educación / alfabetismo).\n" +
+              "Luego arme moldes socio_analfabetismo (+ nacional) y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
       if (isIndicadorEdadMediana()) {
         if (
           !window.confirm(
@@ -2623,6 +3296,34 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
             "¿Descargar tabulados CPV latest+prev a staging?\n" +
               "Origen: portal INEGI (XLSX 2020 + XLS 2010 municipal).\n" +
               "Luego arme el molde socio_poblacion y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isIndicadorNacimientos()) {
+        if (
+          !window.confirm(
+            "¿Descargar microdatos ENR latest (ZIP DBF nacional) a staging?\n" +
+              "Origen: programas/natalidad microdatos (tipodocto=4).\n" +
+              "Luego arme moldes socio_nacimientos (+ nacional) y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isIndicadorDefunciones()) {
+        if (
+          !window.confirm(
+            "¿Descargar microdatos EDR latest (ZIP DBF nacional) a staging?\n" +
+              "Origen: programas/edr microdatos (tipodocto=4, idBiinegi=3358).\n" +
+              "Luego arme moldes socio_defunciones (+ nacional) y aplique en Data Refresh."
           )
         ) {
           return;
@@ -2682,12 +3383,16 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
         await runDownload({ dryRun: false, force: false });
         return;
       }
-      if (isClues()) {
+      if (isClues() || isIndicadorUnidadesMedicas()) {
         if (
           !window.confirm(
-            "¿Descargar XLSX CLUES nacional (~26 MB) a staging?\n" +
-              "Origen: gobi.salud.gob.mx …/ESTABLECIMIENTO_SALUD_{YYYYMM}.xlsx\n" +
-              "Luego empaquete c_clues (filtro entidad + sin BAJA) y aplique."
+            isIndicadorUnidadesMedicas()
+              ? "¿Descargar XLSX CLUES nacional (~26 MB) a staging?\n" +
+                  "Origen: gobi.salud.gob.mx …/ESTABLECIMIENTO_SALUD_{YYYYMM}.xlsx\n" +
+                  "Luego arme molde socio_unidades_medicas (INS ADM) y aplique en Data Refresh."
+              : "¿Descargar XLSX CLUES nacional (~26 MB) a staging?\n" +
+                  "Origen: gobi.salud.gob.mx …/ESTABLECIMIENTO_SALUD_{YYYYMM}.xlsx\n" +
+                  "Luego empaquete c_clues (filtro entidad + sin BAJA) y aplique."
           )
         ) {
           return;
@@ -2814,7 +3519,10 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
     void runPackage();
   });
   document.getElementById("inegiWatcherPackageXlsxBtn")?.addEventListener("click", () => {
-    void downloadPackageXlsx({ force: false });
+    void downloadPackageXlsx({ force: false, mold: "municipal" });
+  });
+  document.getElementById("inegiWatcherPackageXlsxNacionalBtn")?.addEventListener("click", () => {
+    void downloadPackageXlsx({ force: false, mold: "nacional" });
   });
   document.getElementById("inegiWatcherDeliverBtn")?.addEventListener("click", () => {
     deliverModalShownFor = null;
@@ -2843,6 +3551,12 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
   });
   document.getElementById("inegiWatcherDeliverDialogClose")?.addEventListener("click", () => {
     closeDeliverSummaryModal();
+  });
+  document.getElementById("inegiWatcherRunDialogClose")?.addEventListener("click", () => {
+    closeRunDetailDialog();
+  });
+  document.getElementById("inegiWatcherRunsRefreshBtn")?.addEventListener("click", () => {
+    void refreshRuns();
   });
   document.getElementById("inegiWatcherDeleteBtn")?.addEventListener("click", () => {
     void runDeleteStaging();

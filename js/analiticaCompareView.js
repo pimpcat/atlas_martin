@@ -40,7 +40,7 @@ const VARIATION_FALLBACK = {
   socio_edad_mediana: { kind: "cross", metricKey: "edad_mediana" },
   eco_unidades_economicas: { kind: "cross", metricKey: "ue_den" },
   gov_habitantes_por_policia: { kind: "cross", metricKey: "habxpol" },
-  socio_nacimientos: { kind: "cross", metricKey: "por_naci_2024_redo" },
+  socio_nacimientos: { kind: "cross", metricKey: "por_naci_mun" },
   socio_defunciones: { kind: "cross", metricKey: "por_def_2024_redo" },
   socio_escolaridad: { kind: "cross", metricKey: "graproes" },
   socio_analfabetismo: { kind: "cross", metricKey: "tasa_an_red" },

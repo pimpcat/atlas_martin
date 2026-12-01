@@ -146,16 +146,20 @@
           "notes",
           "root_class",
           "show_entity_share",
+          "include_nacional_in_chart",
           "ranking_size",
-          "section_labels"
+          "section_labels",
+          "style"
         ]
       },
       "config_notes": {
         "state_metric": "Key numérica en cada elemento de states[] (p. ej. naci_24, defu, graproes, pea_ocup). Si se omite, se infiere del primer field con source_table tab_nacional.",
         "municipal_metric": "Key en filas municipales (sort_by por defecto).",
         "show_entity_share": "Muestra por_entidad_guerrero cuando existe.",
-        "sections": "Incluye \"states\" además de top5/middle/bottom5.",
+        "include_nacional_in_chart": "Si true, dibuja la barra Nacional en el panel de entidades (además de 01–32).",
+        "sections": "Incluye \"states\", opcionalmente tabla_nacional / tabla_entidad, además de top5/middle/bottom5.",
         "ranking_size": "N municipios en cada extremo del ranking municipal (tabla y gráfico, default 5).",
+        "style.colors.barra_nacional": "Color de la barra Nacional / referencia (claro y oscuro).",
         "style.split": "Proporción gráfico/tabla: chart_max, table_min. Etiquetas de entidad: entity_label_min / entity_label_max (p. ej. 10rem, 38%). Sin override, el renderer ajusta según el nombre más largo."
       },
       "css_root_default": "nacimientos-viz ind-preset-entity-bars",

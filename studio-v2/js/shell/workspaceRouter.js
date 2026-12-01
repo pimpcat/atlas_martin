@@ -46,7 +46,7 @@ import {
   mountDataRefreshStudioV2,
   teardownDataRefreshStudioV2,
   VIEW_META as DATA_REFRESH_META,
-} from "../dataRefresh/dataRefreshStudioV2Module.js";
+} from "../dataRefresh/dataRefreshStudioV2Module.js?v=20261201hist6";
 import {
   mountVigenciaStudioV2,
   teardownVigenciaStudioV2,
@@ -66,7 +66,7 @@ import {
   mountInegiWatcherStudioV2,
   teardownInegiWatcherStudioV2,
   VIEW_META as INEGI_WATCHER_META,
-} from "../inegiWatcher/inegiWatcherStudioV2Module.js";
+} from "../inegiWatcher/inegiWatcherStudioV2Module.js?v=20261201esc3";
 import {
   mountNodoStudioV2,
   teardownNodoStudioV2,

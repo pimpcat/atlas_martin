@@ -474,7 +474,7 @@
       "id": "socio_nacimientos",
       "group_id": "socio",
       "label": "Nacimientos",
-      "subtitle": "Por entidad y municipio (INEGI 2024)",
+      "subtitle": "Por entidad y municipio (INEGI 2025)",
       "unit": "",
       "enabled": true,
       "migration_status": "studio",
@@ -484,51 +484,58 @@
       },
       "fields": [
         {
-          "key": "naci_24",
-          "column": "naci_24",
-          "label": "Nacimientos 2024",
+          "key": "naci",
+          "column": "naci",
+          "label": "Nacimientos 2025",
           "type": "float",
           "source_table": "tab_nacional",
           "column_aliases": [
+            "naci_24",
             "NACI_24",
-            "naci24"
+            "naci24",
+            "NACI24"
           ]
         },
         {
-          "key": "por_naci24",
-          "column": "por_naci24",
-          "label": "% participación entidad",
+          "key": "por_naci_ent",
+          "column": "por_naci_ent",
+          "label": "% participación entidad 2025",
           "type": "percent",
           "source_table": "tab_nacional",
           "column_aliases": [
+            "por_naci24",
             "POR_NACI24",
-            "por_naci_24"
+            "por_naci_24",
+            "POR_NACI_24"
           ]
         },
         {
-          "key": "por_naci_2024_redo",
-          "column": "por_naci_2024_redo",
-          "label": "% municipal redistribuido",
+          "key": "por_naci_mun",
+          "column": "por_naci_mun",
+          "label": "% municipal / entidad 2025",
           "type": "percent",
           "source_table": "tab_municipal",
           "column_aliases": [
+            "por_naci_2024_redo",
             "porc_naci_2024_redo",
             "PORC_NACI_2024_REDO",
-            "por_naci_2024"
+            "POR_NACI_2024_REDO",
+            "por_naci_2024",
+            "POR_NACI_2024"
           ]
         }
       ],
       "presentation": {
         "template": "entity_bars_municipal_table",
-        "sort_by": "por_naci_2024_redo",
+        "sort_by": "por_naci_mun",
         "sections": [
           "states",
           "top5",
           "middle",
           "bottom5"
         ],
-        "title": "Nacimientos registrados por entidad federativa y municipios seleccionados 2024",
-        "footer": "Fuente: INEGI. Estadísticas de Natalidad 2024. Consulta interactiva de datos.",
+        "title": "Nacimientos registrados por entidad federativa y municipios seleccionados 2025",
+        "footer": "INEGI. Estadísticas de Natalidad 2025. Consulta interactiva de datos.",
         "ranking_size": 5,
         "style": {
           "colors": {
@@ -542,14 +549,14 @@
             }
           }
         },
-        "state_metric": "naci_24"
+        "state_metric": "naci"
       },
       "metadata": {
         "enabled": true,
         "title": "Nacimientos",
         "periodicidad": "Anual",
         "unidad_medida": "Nacimientos registrados",
-        "fuente": "INEGI. Estadísticas de Natalidad 2024. Consulta interactiva de datos.",
+        "fuente": "INEGI. Estadísticas de Natalidad 2025. Consulta interactiva de datos.",
         "nota_general": "",
         "notas": [
           {
@@ -558,8 +565,8 @@
           }
         ],
         "fecha_inicial": "1994",
-        "fecha_final": "2024",
-        "ultima_actualizacion": "17/12/2025",
+        "fecha_final": "2025",
+        "ultima_actualizacion": "25/09/2026",
         "show": {
           "nota_general": false
         }
@@ -583,10 +590,11 @@
           "xlsx"
         ],
         "target_selector": ".nacimientos-viz",
-        "footer": "Fuente: INEGI. Estadísticas de Natalidad 2024. Consulta interactiva de datos."
+        "footer": "INEGI. Estadísticas de Natalidad 2025. Consulta interactiva de datos."
       },
       "compare": {
-        "enabled": true
+        "enabled": true,
+        "sort_by": "por_naci_mun"
       },
       "legacy": {
         "menu_flag": "nacimientosVista"
@@ -596,7 +604,7 @@
       "id": "socio_defunciones",
       "group_id": "socio",
       "label": "Defunciones",
-      "subtitle": "Por entidad y municipio (INEGI 2024)",
+      "subtitle": "Por entidad y municipio (INEGI 2025)",
       "unit": "",
       "enabled": true,
       "migration_status": "studio",
@@ -608,49 +616,57 @@
         {
           "key": "defu",
           "column": "defu",
-          "label": "Defunciones",
+          "label": "Defunciones 2025",
           "type": "float",
           "source_table": "tab_nacional",
           "column_aliases": [
             "DEFU",
-            "def_u"
+            "def_u",
+            "DEF_U"
           ]
         },
         {
           "key": "por_def_ent",
           "column": "por_def_ent",
-          "label": "% participación entidad",
+          "label": "% participación entidad 2025",
           "type": "percent",
           "source_table": "tab_nacional",
           "column_aliases": [
             "defu_por",
+            "DEFU_POR",
             "por_def_24",
-            "por_def_2024"
+            "POR_DEF_24",
+            "por_def_2024",
+            "POR_DEF_2024"
           ]
         },
         {
-          "key": "por_def_2024_redo",
-          "column": "por_def_2024_redo",
-          "label": "% municipal redistribuido",
+          "key": "por_def_mun",
+          "column": "por_def_mun",
+          "label": "% municipal / entidad 2025",
           "type": "percent",
           "source_table": "tab_municipal",
           "column_aliases": [
+            "por_def_2024_redo",
             "porc_def_2024_redo",
-            "por_def_2024"
+            "PORC_DEF_2024_REDO",
+            "POR_DEF_2024_REDO",
+            "por_def_2024",
+            "POR_DEF_2024"
           ]
         }
       ],
       "presentation": {
         "template": "entity_bars_municipal_table",
-        "sort_by": "por_def_2024_redo",
+        "sort_by": "por_def_mun",
         "sections": [
           "states",
           "top5",
           "middle",
           "bottom5"
         ],
-        "title": "Defunciones por entidad federativa y municipios seleccionados 2024",
-        "footer": "Fuente: INEGI. Estadísticas de mortalidad 2024. Consulta interactiva de datos.",
+        "title": "Defunciones por entidad federativa y municipios seleccionados 2025",
+        "footer": "INEGI. Estadísticas de Defunciones Registradas (EDR) 2025. Consulta interactiva de datos.",
         "ranking_size": 5,
         "style": {
           "colors": {
@@ -671,12 +687,17 @@
         "title": "Defunciones",
         "periodicidad": "Anual",
         "unidad_medida": "Defunciones registradas",
-        "fuente": "INEGI. Estadísticas de mortalidad 2024. Consulta interactiva de datos.",
+        "fuente": "INEGI. Estadísticas de Defunciones Registradas (EDR) 2025. Consulta interactiva de datos.",
         "nota_general": "La información se presenta por lugar de residencia habitual del fallecido.",
-        "notas": [],
+        "notas": [
+          {
+            "periodo": "",
+            "texto": "La información se presenta por lugar de residencia habitual del fallecido."
+          }
+        ],
         "fecha_inicial": "1994",
-        "fecha_final": "2024",
-        "ultima_actualizacion": "10/11/2025",
+        "fecha_final": "2025",
+        "ultima_actualizacion": "10/11/2026",
         "show": {
           "notas": false
         }
@@ -700,10 +721,11 @@
           "xlsx"
         ],
         "target_selector": ".defunciones-viz",
-        "footer": "Fuente: INEGI. Estadísticas de mortalidad 2024. Consulta interactiva de datos."
+        "footer": "INEGI. Estadísticas de Defunciones Registradas (EDR) 2025. Consulta interactiva de datos."
       },
       "compare": {
-        "enabled": true
+        "enabled": true,
+        "sort_by": "por_def_mun"
       },
       "legacy": {
         "menu_flag": "defuncionesVista"
@@ -713,7 +735,7 @@
       "id": "socio_unidades_medicas",
       "group_id": "socio",
       "label": "Unidades médicas en servicio",
-      "subtitle": "CLUES Secretaría de Salud · Dic 2025",
+      "subtitle": "CLUES Secretaría de Salud · Oct 2026",
       "unit": "",
       "enabled": true,
       "migration_status": "studio",
@@ -784,7 +806,7 @@
           "bottom5"
         ],
         "title": "Unidades médicas en servicio por municipio",
-        "footer": "Fuente: \"CLUES Secretaría de Salud- Diciembre 2025 (depurando bajas)\".",
+        "footer": "Fuente: \"CLUES Secretaría de Salud- Octubre 2026 (depurando bajas)\".",
         "ranking_size": 5
       },
       "metadata": {
@@ -792,12 +814,12 @@
         "title": "Unidades médicas en servicio",
         "periodicidad": "Mensual",
         "unidad_medida": "Establecimientos de salud",
-        "fuente": "\"CLUES Secretaría de Salud- Diciembre 2025 (depurando bajas)\".",
+        "fuente": "\"CLUES Secretaría de Salud- Octubre 2026 (depurando bajas)\".",
         "nota_general": "El catálogo maestro unificado de CLUES comenzó su estructura de registro histórico y normativo formal a partir del año 2002.",
         "notas": [],
         "fecha_inicial": "2002",
-        "fecha_final": "2025",
-        "ultima_actualizacion": "31/12/2025",
+        "fecha_final": "2026",
+        "ultima_actualizacion": "Octubre 2026",
         "show": {
           "notas": false
         }
@@ -821,7 +843,7 @@
           "xlsx"
         ],
         "target_selector": ".um-viz",
-        "footer": "Fuente: \"CLUES Secretaría de Salud- Diciembre 2025 (depurando bajas)\"."
+        "footer": "Fuente: \"CLUES Secretaría de Salud- Octubre 2026 (depurando bajas)\"."
       },
       "compare": {
         "enabled": true
@@ -880,10 +902,13 @@
         "sort_by": "graproes",
         "sections": [
           "states",
+          "tabla_nacional",
+          "tabla_entidad",
           "top5",
           "middle",
           "bottom5"
         ],
+        "include_nacional_in_chart": true,
         "title": "Grado promedio de escolaridad por entidad y municipios seleccionados",
         "footer": "Fuente: INEGI. Censo de Población y Vivienda 2020. Tabulados del cuestionario básico. Educación 14. Principales resultados por localidad (ITER).",
         "ranking_size": 5,
@@ -891,11 +916,13 @@
           "colors": {
             "claro": {
               "barra": "#5b8def",
-              "barra_hl": "#0d8a8a"
+              "barra_hl": "#0d8a8a",
+              "barra_nacional": "#7d8796"
             },
             "oscuro": {
               "barra": "#5b8def",
-              "barra_hl": "#2dbdb5"
+              "barra_hl": "#2dbdb5",
+              "barra_nacional": "#c0cad8"
             }
           }
         },
@@ -911,7 +938,7 @@
         "notas": [],
         "fecha_inicial": "1910",
         "fecha_final": "2020",
-        "ultima_actualizacion": "21/10/2024",
+        "ultima_actualizacion": "25/01/2021",
         "show": {
           "notas": false
         }
@@ -1001,7 +1028,7 @@
           "middle",
           "bottom5"
         ],
-        "title": "Tasa de analfabetismo de la población de 15 años y más por entidad federativay municipios seleccionados 2010 y 2020",
+        "title": "Tasa de analfabetismo de la población de 15 años y más por entidad federativa y municipios seleccionados 2010 y 2020",
         "footer": "Fuente: INEGI. Censos de Población y Vivienda 2010 y 2020. Tabulados del cuestionario básico. Educación 4.",
         "ranking_size": 5,
         "style": {
@@ -1016,7 +1043,7 @@
             }
           }
         },
-        "table_title": "Tasa de analfabetismo por municipios\nseleccionados 2020",
+        "table_title": "Tasa de analfabetismo por municipios seleccionados 2020",
         "state_metric": "tasa_an2020",
         "period_keys": [
           "tasa_an2010",
@@ -1042,7 +1069,7 @@
         ],
         "fecha_inicial": "1910",
         "fecha_final": "2020",
-        "ultima_actualizacion": "21/10/2024"
+        "ultima_actualizacion": "25/01/2021"
       },
       "api": {
         "path": "/api/indicators/socio_analfabetismo",

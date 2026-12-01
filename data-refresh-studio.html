@@ -287,9 +287,14 @@
         </div>
       </div>
       <div id="drHistoryModePanel" class="d-none mt-2">
+        <p id="drHistoryModeHint" class="alert alert-info py-2 px-3 small mb-2 d-none" role="status">
+          Historial y rollback de <strong>indicadores</strong> (jobs Indicator +
+          snapshots <code>indicadores.valor</code>). Pulse <em>Actualizar</em> si acaba de aplicar un molde.
+        </p>
         <p class="small text-muted mb-2">
-          Jobs aplicados y copias retenidas para rollback (máx. 3 por tabla). Al actualizar
-          Versiones se depuran backups viejos en <code>geo</code> y en el catálogo.
+          Jobs aplicados y copias retenidas para rollback (máx. 3 por tabla): capas
+          <code>geo.*</code> y también indicadores (<code>indicadores.valor</code>, tipo
+          Indicator / badge Indicador). Al actualizar Versiones se depuran backups viejos.
         </p>
         <div class="row g-2">
           <div class="col-lg-7">

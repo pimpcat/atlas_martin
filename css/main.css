@@ -4576,9 +4576,13 @@ html[data-theme="claro"] .um-tbl-row--mid .um-tbl-cell:first-child::after {
     0 0 12px var(--chart-gue-glow);
 }
 
-/* Después de .nacim-state-fill para que el modificador gane la cascada */
+/* Después de .nacim-state-fill para que el modificador gane la cascada.
+   Color vía --ind-bar-fill-nat (catálogo colors.barra_nacional / nacional). */
 .nacim-state-fill--nat {
-  background: linear-gradient(180deg, #d8dfe8 0%, #9eacbf 45%, #6a7a8f 100%);
+  background: var(
+    --ind-bar-fill-nat,
+    linear-gradient(180deg, #d8dfe8 0%, #9eacbf 45%, #6a7a8f 100%)
+  );
   box-shadow:
     inset 0 -2px 0 rgba(0, 0, 0, 0.15),
     0 0 12px rgba(190, 205, 225, 0.48);
@@ -11411,12 +11415,14 @@ html[data-theme="claro"] .crecimiento-viz,
 html[data-theme="claro"] .ind-preset-entity-bars {
   --ind-bar-fill: var(--ind-color-barra-claro, #5b8def);
   --ind-bar-fill-hl: var(--ind-color-barra-hl-claro, #0d8a8a);
+  --ind-bar-fill-nat: var(--ind-color-barra-nat-claro, #8a94a4);
 }
 
 html[data-theme="oscuro"] .crecimiento-viz,
 html[data-theme="oscuro"] .ind-preset-entity-bars {
   --ind-bar-fill: var(--ind-color-barra-oscuro, #5b8def);
   --ind-bar-fill-hl: var(--ind-color-barra-hl-oscuro, #2dbdb5);
+  --ind-bar-fill-nat: var(--ind-color-barra-nat-oscuro, #b8c2d0);
 }
 
 .crecimiento-viz .crec-bar-fill,
@@ -11427,6 +11433,11 @@ html[data-theme="oscuro"] .ind-preset-entity-bars {
 .crecimiento-viz .crec-bar-row--hl .crec-bar-fill,
 .ind-preset-entity-bars .nacim-state-fill--gue {
   background: var(--ind-bar-fill-hl, #0d8a8a);
+}
+
+/* Misma especificidad que .nacim-state-fill / --gue para no perder Nacional. */
+.ind-preset-entity-bars .nacim-state-fill--nat {
+  background: var(--ind-bar-fill-nat, #8a94a4);
 }
 
 /* N series horizontales: barra y leyenda comparten --ind-sN-claro / --ind-sN-oscuro */

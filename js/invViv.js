@@ -1,9 +1,10 @@
 /**
- * Inventario de Viviendas (INV 2020): capas vectoriales vía FastAPI /api/inv/bbox.
- * Depende de map.js, invVivCatalog.js, invVivIcons.js, invVivEntorno.js.
+ * Inventario de Viviendas (INV 2020): capas vectoriales MVT vía Martin
+ * (tiles.c_inv_point / tiles.c_inv_polygon). Sin GeoJSON bbox en moveend.
  */
-import { apiUrl } from "./atlasConfig.js";
-import { getLeafletMap, whenAtlasMapReady, scheduleMunicipioMapFocus } from "./map.js";
+import { martinTileUrl } from "./atlasConfig.js";
+import { getLeafletMap, whenAtlasMapReady } from "./map.js";
+import { martinSourceLayer } from "./martinLayerStyle.js";
 import {
   INV_ALL_LAYERS,
   INV_PANEL_GROUPS,
@@ -15,19 +16,24 @@ import {
 } from "./invVivCatalog.js";
 import { invLayerIconSvg } from "./invVivIcons.js";
 import { INV_ENTORNO_CODES, getEntornoLabel } from "./invVivEntorno.js";
+import {
+  isInvEngineEnabled,
+  probeInvEngine,
+  resetInvEngineProbe,
+} from "./invHealth.js";
 
-// --- Constantes de zoom y panes Leaflet ---
-
-const API_INV_BBOX = apiUrl("/api/inv/bbox");
-const INV_SOURCE_ID = "invviv-geojson";
+const INV_SRC_POINT = "invviv-mvt-point";
+const INV_SRC_POLY = "invviv-mvt-polygon";
+const INV_TABLE_POINT = "c_inv_point";
+const INV_TABLE_POLY = "c_inv_polygon";
 const INV_LAYER_POINT_BG = "invviv-points-bg";
 const INV_LAYER_POINT_LABEL = "invviv-points-label";
 const INV_LAYER_POLY = "invviv-polygons";
 const INV_LAYER_POLY_OUTLINE = "invviv-poly-outline";
-const INV_LAYER_POLY_LABEL = "invviv-poly-labels";
-/** Manzanas INV (etiquetas y polígonos): solo zoom de detalle calle/manzana. */
+
 const MIN_ZOOM_POINT = 14;
 const MIN_ZOOM_POLYGON = 14;
+const MIN_ZOOM_LABELS = 15.5;
 
 /** @type {Array<{ layerId: string, handlers: [string, Function][] }>} */
 let _invTipBindings = [];
@@ -35,9 +41,7 @@ let _invTipEl = null;
 
 /** @type {string | null} */
 let _activeField = null;
-let _layer = null;
-let _abort = null;
-let _mapRefreshHandler = null;
+let _layersReady = false;
 let _getCveMun = () => null;
 let _zoomCtl = null;
 let _hintCtl = null;
@@ -47,16 +51,53 @@ let _entornoLegendOpen = false;
 let _syncZoomUiHandler = null;
 /** @type {((e?: unknown) => void) | null} */
 let _mapZoomGuardHandler = null;
-let _fetchGen = 0;
+/** @type {((e?: unknown) => void) | null} */
+let _munFilterHandler = null;
 let _statusEl = null;
-let _refreshTimer = null;
-/** @type {"point"|"polygon"|null} */
-let _lastRenderMode = null;
-/** @type {string|null} */
-let _lastRenderField = null;
-/** @type {string|null} */
-let _lastFetchKey = null;
-let _fetchInFlight = false;
+/** Durante zoom/pan: ocultar símbolos caros sin borrar datos. */
+let _invGestureHidden = false;
+/** @type {((e?: unknown) => void) | null} */
+let _invGestureStartHandler = null;
+/** @type {((e?: unknown) => void) | null} */
+let _invGestureEndHandler = null;
+
+function invPaintLayerIds() {
+  return [
+    INV_LAYER_POINT_BG,
+    INV_LAYER_POINT_LABEL,
+    INV_LAYER_POLY,
+    INV_LAYER_POLY_OUTLINE,
+  ];
+}
+
+function invLayerIdsToRemove() {
+  return [
+    INV_LAYER_POINT_BG,
+    INV_LAYER_POINT_LABEL,
+    INV_LAYER_POLY,
+    INV_LAYER_POLY_OUTLINE,
+    INV_SRC_POINT,
+    INV_SRC_POLY,
+  ];
+}
+
+function setInvLayersVisible(map, visible) {
+  if (!map) return;
+  const vis = visible ? "visible" : "none";
+  for (const id of invPaintLayerIds()) {
+    if (!map.getLayer(id)) continue;
+    try {
+      map.setLayoutProperty(id, "visibility", vis);
+    } catch {
+      /* noop */
+    }
+  }
+}
+
+function isBelowInvMinZoom(map) {
+  if (!map || !_activeField) return false;
+  return mapZoomLevel(map) < getMinZoomForField(_activeField);
+}
 
 function mapZoomLevel(map) {
   if (!map) return 0;
@@ -70,7 +111,7 @@ function padCve3(cve) {
 }
 
 function fmtVal(n) {
-  if (n == null || Number.isNaN(Number(n))) return "—";
+  if (n == null || n === "" || Number.isNaN(Number(n))) return "—";
   const num = Number(n);
   const isInt = Number.isInteger(num);
   return new Intl.NumberFormat("es-MX", {
@@ -113,37 +154,48 @@ function syncInvVivHint(map) {
   hintEl.style.display = z >= minZ ? "none" : "";
 }
 
-function invLayerIdsToRemove() {
+function activeFieldKey() {
+  const layerDef = _activeField ? getInvLayer(_activeField) : null;
+  return (layerDef && layerDef.field) || _activeField || "";
+}
+
+function buildMunFilter() {
+  const cve = padCve3(_getCveMun ? _getCveMun() : null);
+  if (!cve) return ["==", ["get", "cve_mun"], "__none__"];
+  return ["==", ["get", "cve_mun"], cve];
+}
+
+function applyMunFilter(map) {
+  if (!map) return;
+  const filter = buildMunFilter();
+  for (const id of invPaintLayerIds()) {
+    if (!map.getLayer(id)) continue;
+    try {
+      map.setFilter(id, filter);
+    } catch {
+      /* noop */
+    }
+  }
+}
+
+function pointLabelExpr(field) {
+  const f = String(field || "").trim();
+  if (!f) return "—";
   return [
-    INV_LAYER_POINT_BG,
-    INV_LAYER_POINT_LABEL,
-    INV_LAYER_POLY,
-    INV_LAYER_POLY_OUTLINE,
-    INV_LAYER_POLY_LABEL,
-    INV_SOURCE_ID,
+    "case",
+    ["==", ["to-string", ["coalesce", ["get", f], ""]], ""],
+    "—",
+    ["to-string", ["get", f]],
   ];
 }
 
-function formatInvValue(props, layerDef) {
-  if (!layerDef) return "—";
-  if (layerDef.kind === "entorno") return getEntornoLabel(props ? props.value : null);
-  return fmtVal(props ? props.value : null);
-}
-
-function enrichInvFeatureCollection(fc, layerDef) {
-  const badge = layerBadgeStyle(layerDef?.color || "#66bb6a");
-  const features = (fc?.features || []).map((feature) => {
-    const props = feature?.properties || {};
-    return {
-      ...feature,
-      properties: {
-        ...props,
-        value_label: formatInvValue(props, layerDef),
-        label_fg: badge.fg,
-      },
-    };
+function entornoMatchExpr(field) {
+  const matchExpr = ["match", ["to-number", ["coalesce", ["get", field], -1]]];
+  INV_ENTORNO_CODES.forEach((c) => {
+    matchExpr.push(c.code, c.color);
   });
-  return { type: "FeatureCollection", features };
+  matchExpr.push("#cccccc");
+  return matchExpr;
 }
 
 function ensureInvTipEl(map) {
@@ -195,6 +247,7 @@ function bindInvMapTooltips(map, layerIds) {
   for (const layerId of layerIds) {
     if (!map.getLayer(layerId)) continue;
     const onEnter = (e) => {
+      if (_invGestureHidden) return;
       const f = e.features?.[0];
       if (!f) return;
       showInvTip(map, e.point, buildTooltipHtml(f.properties || {}));
@@ -203,8 +256,6 @@ function bindInvMapTooltips(map, layerIds) {
       if (!_invTipEl || _invTipEl.style.display === "none") return;
       _invTipEl.style.left = `${Math.round(e.point.x + 14)}px`;
       _invTipEl.style.top = `${Math.round(e.point.y + 14)}px`;
-      const f = e.features?.[0];
-      if (f) _invTipEl.innerHTML = buildTooltipHtml(f.properties || {});
     };
     const onLeave = () => hideInvTip(map);
     map.on("mouseenter", layerId, onEnter);
@@ -219,6 +270,56 @@ function bindInvMapTooltips(map, layerIds) {
       ],
     });
   }
+}
+
+function invHeavyLayerIds() {
+  return [INV_LAYER_POINT_LABEL, INV_LAYER_POLY, INV_LAYER_POLY_OUTLINE];
+}
+
+function setInvHeavyLayersVisible(map, visible) {
+  if (!map) return;
+  const vis = visible ? "visible" : "none";
+  for (const id of invHeavyLayerIds()) {
+    if (!map.getLayer(id)) continue;
+    try {
+      map.setLayoutProperty(id, "visibility", vis);
+    } catch {
+      /* noop */
+    }
+  }
+}
+
+function bindInvGesturePerf(map) {
+  if (!map || _invGestureStartHandler) return;
+  _invGestureStartHandler = () => {
+    if (!_layersReady || !_activeField) return;
+    _invGestureHidden = true;
+    hideInvTip(map);
+    setInvHeavyLayersVisible(map, false);
+  };
+  _invGestureEndHandler = () => {
+    if (!_invGestureHidden) return;
+    _invGestureHidden = false;
+    if (!_layersReady || !_activeField || isBelowInvMinZoom(map)) return;
+    syncActiveVisibility(map);
+  };
+  map.on("zoomstart", _invGestureStartHandler);
+  map.on("dragstart", _invGestureStartHandler);
+  map.on("zoomend", _invGestureEndHandler);
+  map.on("moveend", _invGestureEndHandler);
+}
+
+function unbindInvGesturePerf(map) {
+  if (!map || !_invGestureStartHandler) return;
+  map.off("zoomstart", _invGestureStartHandler);
+  map.off("dragstart", _invGestureStartHandler);
+  if (_invGestureEndHandler) {
+    map.off("zoomend", _invGestureEndHandler);
+    map.off("moveend", _invGestureEndHandler);
+  }
+  _invGestureStartHandler = null;
+  _invGestureEndHandler = null;
+  _invGestureHidden = false;
 }
 
 function layoutInvEntornoMapLegend(map) {
@@ -255,7 +356,6 @@ function setEntornoLegendPanelOpen(open) {
   if (btn) btn.setAttribute("aria-expanded", _entornoLegendOpen ? "true" : "false");
 }
 
-/** Leyenda colapsable en el mapa (solo capas Entorno Urbano). */
 function syncEntornoMapLegend(map) {
   if (!map) return;
 
@@ -337,10 +437,14 @@ function ensureControls(map) {
     const zEl = _zoomCtl && _zoomCtl.getContainer();
     if (zEl) zEl.textContent = `Zoom ${Math.round(z * 10) / 10}`;
     syncInvVivHint(map);
-    enforceInvZoomVisibility(map);
+    if (isBelowInvMinZoom(map)) {
+      setInvLayersVisible(map, false);
+      hideInvTip(map);
+    } else if (_layersReady && !_invGestureHidden) {
+      syncActiveVisibility(map);
+    }
     layoutInvEntornoMapLegend(map);
   };
-  map.on("zoom", _syncZoomUiHandler);
   map.on("zoomend", _syncZoomUiHandler);
   map.on("resize", _syncZoomUiHandler);
   _syncZoomUiHandler();
@@ -348,7 +452,6 @@ function ensureControls(map) {
 
 function removeInvVivMapControls(map) {
   if (map && _syncZoomUiHandler) {
-    map.off("zoom", _syncZoomUiHandler);
     map.off("zoomend", _syncZoomUiHandler);
     map.off("resize", _syncZoomUiHandler);
     _syncZoomUiHandler = null;
@@ -380,252 +483,6 @@ function removeInvVivMapControls(map) {
   }
 }
 
-function padMercBbox(sw, ne, ratio = 0.12) {
-  const dx = Math.max((ne.x - sw.x) * ratio, 8);
-  const dy = Math.max((ne.y - sw.y) * ratio, 8);
-  return {
-    sw: { x: sw.x - dx, y: sw.y - dy },
-    ne: { x: ne.x + dx, y: ne.y + dy },
-  };
-}
-
-function buildFetchKey(cve, field, isPolygon, sw, ne) {
-  const round = (n) => Math.round(n / 4);
-  return [
-    cve,
-    field,
-    isPolygon ? "poly" : "pt",
-    round(sw.x),
-    round(sw.y),
-    round(ne.x),
-    round(ne.y),
-  ].join("|");
-}
-
-function applyPointLayerPaint(map, layerDef) {
-  const color = layerDef?.color || "#66bb6a";
-  const badge = layerBadgeStyle(color);
-  const textColor = badgeTextColor(color);
-  const textHalo = textColor === "#ffffff" ? "rgba(0, 0, 0, 0.5)" : "rgba(255, 255, 255, 0.75)";
-  if (!map.getLayer(INV_LAYER_POINT_BG)) return;
-  map.setPaintProperty(INV_LAYER_POINT_BG, "circle-color", color);
-  map.setPaintProperty(INV_LAYER_POINT_BG, "circle-stroke-color", badge.border);
-  if (map.getLayer(INV_LAYER_POINT_LABEL)) {
-    map.setPaintProperty(INV_LAYER_POINT_LABEL, "text-color", textColor);
-    map.setPaintProperty(INV_LAYER_POINT_LABEL, "text-halo-color", textHalo);
-  }
-}
-
-function addPointLayers(map, layerDef) {
-  const color = layerDef?.color || "#66bb6a";
-  const badge = layerBadgeStyle(color);
-  const textColor = badgeTextColor(color);
-  const textHalo = textColor === "#ffffff" ? "rgba(0, 0, 0, 0.5)" : "rgba(255, 255, 255, 0.75)";
-  map.addLayer({
-    id: INV_LAYER_POINT_BG,
-    type: "circle",
-    source: INV_SOURCE_ID,
-    paint: {
-      "circle-radius": [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        14,
-        16,
-        16,
-        18,
-        18,
-        20,
-      ],
-      "circle-color": color,
-      "circle-opacity": 0.92,
-      "circle-stroke-width": 1.5,
-      "circle-stroke-color": badge.border,
-    },
-  });
-  map.addLayer({
-    id: INV_LAYER_POINT_LABEL,
-    type: "symbol",
-    source: INV_SOURCE_ID,
-    layout: {
-      "text-field": ["coalesce", ["get", "value_label"], "—"],
-      "text-font": ["Open Sans Bold", "Arial Unicode MS Bold", "Open Sans Regular"],
-      "text-size": ["interpolate", ["linear"], ["zoom"], 14, 11, 17, 13, 19, 14],
-      "text-anchor": "center",
-      "text-allow-overlap": true,
-      "text-ignore-placement": true,
-      "symbol-placement": "point",
-    },
-    paint: {
-      "text-color": textColor,
-      "text-halo-color": textHalo,
-      "text-halo-width": 1,
-    },
-  });
-  bindInvMapTooltips(map, [INV_LAYER_POINT_BG, INV_LAYER_POINT_LABEL]);
-  try {
-    map.moveLayer(INV_LAYER_POINT_LABEL);
-  } catch {
-    /* noop */
-  }
-}
-
-function addPolygonLayers(map) {
-  const matchExpr = ["match", ["to-number", ["get", "value"]]];
-  INV_ENTORNO_CODES.forEach((c) => {
-    matchExpr.push(c.code, c.color);
-  });
-  matchExpr.push("#cccccc");
-  map.addLayer({
-    id: INV_LAYER_POLY,
-    type: "fill",
-    source: INV_SOURCE_ID,
-    paint: { "fill-color": matchExpr, "fill-opacity": 0.78 },
-  });
-  map.addLayer({
-    id: INV_LAYER_POLY_OUTLINE,
-    type: "line",
-    source: INV_SOURCE_ID,
-    paint: { "line-color": "#333333", "line-width": 1 },
-  });
-  bindInvMapTooltips(map, [INV_LAYER_POLY]);
-  try {
-    map.moveLayer(INV_LAYER_POLY_OUTLINE);
-    map.moveLayer(INV_LAYER_POLY);
-  } catch {
-    /* noop */
-  }
-}
-
-function clearLayerInternal() {
-  const map = getLeafletMap();
-  if (!map) return;
-  unbindInvMapTooltips(map);
-  for (const id of invLayerIdsToRemove()) {
-    try {
-      if (map.getLayer(id)) map.removeLayer(id);
-      if (map.getSource(id)) map.removeSource(id);
-    } catch {
-      /* noop */
-    }
-  }
-  _layer = null;
-  _lastRenderMode = null;
-  _lastRenderField = null;
-  _lastFetchKey = null;
-}
-
-function renderInvGeoJsonOnMap(map, fc, isPolygon, layerDef) {
-  if (!map.isStyleLoaded()) {
-    whenAtlasMapReady(() => renderInvGeoJsonOnMap(map, fc, isPolygon, layerDef));
-    return;
-  }
-  const data = enrichInvFeatureCollection(fc, layerDef);
-  const mode = isPolygon ? "polygon" : "point";
-  const canUpdate =
-    _layer &&
-    map.getSource(INV_SOURCE_ID) &&
-    _lastRenderMode === mode &&
-    map.getLayer(isPolygon ? INV_LAYER_POLY : INV_LAYER_POINT_BG);
-
-  if (canUpdate) {
-    map.getSource(INV_SOURCE_ID).setData(data);
-    if (isPolygon) {
-      bindInvMapTooltips(map, [INV_LAYER_POLY]);
-    } else {
-      applyPointLayerPaint(map, layerDef);
-      bindInvMapTooltips(map, [INV_LAYER_POINT_BG, INV_LAYER_POINT_LABEL]);
-      try {
-        map.moveLayer(INV_LAYER_POINT_LABEL);
-      } catch {
-        /* noop */
-      }
-    }
-    _lastRenderField = _activeField;
-    return;
-  }
-
-  clearLayerInternal();
-  map.addSource(INV_SOURCE_ID, { type: "geojson", data });
-  if (isPolygon) {
-    addPolygonLayers(map);
-  } else {
-    addPointLayers(map, layerDef);
-  }
-  _layer = true;
-  _lastRenderMode = mode;
-  _lastRenderField = _activeField;
-}
-
-/** Quita la capa del mapa si el zoom actual está por debajo del mínimo del indicador activo. */
-function enforceInvZoomVisibility(map) {
-  if (!map || !_activeField) return false;
-  const minZ = getMinZoomForField(_activeField);
-  const z = mapZoomLevel(map);
-  if (z >= minZ) return false;
-
-  _fetchGen += 1;
-  if (_abort) {
-    try {
-      _abort.abort();
-    } catch (_) {
-      // ignore
-    }
-    _abort = null;
-  }
-  clearLayerInternal();
-
-  const isPolygon = isInvPolygonLayer(_activeField);
-  setStatus(
-    `Zoom ${z}: acerca a ${minZ}+ para ver ${isPolygon ? "polígonos" : "etiquetas"} (capa oculta).`,
-  );
-  syncInvVivHint(map);
-  return true;
-}
-
-export function clearInvVivLayer() {
-  if (_abort) {
-    try {
-      _abort.abort();
-    } catch (_) {
-      // ignore
-    }
-  }
-  _abort = null;
-  clearLayerInternal();
-}
-
-export function teardownInvVivMode() {
-  if (_refreshTimer) {
-    clearTimeout(_refreshTimer);
-    _refreshTimer = null;
-  }
-  _fetchInFlight = false;
-  clearInvVivLayer();
-  _activeField = null;
-  const map = getLeafletMap();
-  if (map && _mapRefreshHandler) {
-    map.off("moveend", _mapRefreshHandler);
-    map.off("zoomend", _mapRefreshHandler);
-  }
-  _mapRefreshHandler = null;
-  if (map && _mapZoomGuardHandler) {
-    map.off("zoom", _mapZoomGuardHandler);
-  }
-  _mapZoomGuardHandler = null;
-  _fetchGen += 1;
-  unbindInvMapTooltips(map);
-  if (_invTipEl) {
-    try {
-      _invTipEl.remove();
-    } catch {
-      /* noop */
-    }
-    _invTipEl = null;
-  }
-  removeInvVivMapControls(map);
-}
-
 function parseHexColor(hex) {
   const s = String(hex || "").trim();
   const m = /^#?([0-9a-f]{6})$/i.exec(s);
@@ -634,7 +491,6 @@ function parseHexColor(hex) {
   return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
 }
 
-/** Color de fondo de etiqueta = color del icono de la capa activa. */
 function layerBadgeStyle(layerColor) {
   const { r, g, b } = parseHexColor(layerColor);
   const lum = 0.299 * r + 0.587 * g + 0.114 * b;
@@ -648,7 +504,6 @@ function layerBadgeStyle(layerColor) {
   };
 }
 
-/** Texto del badge en hex (MapLibre no pinta bien rgba en text-color). */
 function badgeTextColor(layerColor) {
   const { r, g, b } = parseHexColor(layerColor);
   const lum = 0.299 * r + 0.587 * g + 0.114 * b;
@@ -671,6 +526,7 @@ function buildTooltipHtml(props) {
   const hoverLayers = _activeField
     ? getInvHoverLayersForField(_activeField)
     : [];
+  const activeKey = activeFieldKey();
 
   const rows = [];
   if (defaults.includes("ambito") || defaults.includes("Ámbito")) {
@@ -686,13 +542,8 @@ function buildTooltipHtml(props) {
     seen.add(key);
     const isActive =
       layerDef && (hl.id === layerDef.id || hl.field === layerDef.field);
-    const raw = isActive
-      ? props
-        ? props.value
-        : null
-      : props
-        ? props[key]
-        : null;
+    const propKey = isActive ? activeKey : key;
+    const raw = props ? props[propKey] : null;
     const val = formatPropValue(hl, raw);
     rows.push(
       `<div class="invviv-tip__row"><span>${hl.label}</span><strong>${val}</strong></div>`
@@ -707,117 +558,276 @@ function buildTooltipHtml(props) {
   `.trim();
 }
 
-async function fetchAndRender(map, cve_mun) {
+function ensureMartinSource(map, sourceId, table) {
+  const tileUrl = martinTileUrl(table);
+  const existing = map.getSource(sourceId);
+  if (existing) {
+    try {
+      const cur = existing.tiles?.[0] || "";
+      if (cur !== tileUrl && typeof existing.setTiles === "function") {
+        existing.setTiles([tileUrl]);
+      }
+    } catch (e) {
+      console.warn("[invViv] martin source update:", sourceId, e);
+    }
+    return;
+  }
+  map.addSource(sourceId, {
+    type: "vector",
+    tiles: [tileUrl],
+    minzoom: MIN_ZOOM_POINT,
+    maxzoom: 18,
+  });
+}
+
+function ensureInvMvtLayers(map) {
+  if (!map) return false;
+  ensureMartinSource(map, INV_SRC_POINT, INV_TABLE_POINT);
+  ensureMartinSource(map, INV_SRC_POLY, INV_TABLE_POLY);
+
+  const slPoint = martinSourceLayer(INV_TABLE_POINT);
+  const slPoly = martinSourceLayer(INV_TABLE_POLY);
+  const filter = buildMunFilter();
+
+  if (!map.getLayer(INV_LAYER_POINT_BG)) {
+    map.addLayer({
+      id: INV_LAYER_POINT_BG,
+      type: "circle",
+      source: INV_SRC_POINT,
+      "source-layer": slPoint,
+      minzoom: MIN_ZOOM_POINT,
+      filter,
+      layout: { visibility: "none" },
+      paint: {
+        "circle-radius": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          14,
+          7,
+          15.5,
+          10,
+          16.5,
+          13,
+          18,
+          16,
+        ],
+        "circle-color": "#66bb6a",
+        "circle-opacity": 0.9,
+        "circle-stroke-width": 1.25,
+        "circle-stroke-color": "rgba(0, 60, 80, 0.35)",
+      },
+    });
+  }
+
+  if (!map.getLayer(INV_LAYER_POINT_LABEL)) {
+    map.addLayer({
+      id: INV_LAYER_POINT_LABEL,
+      type: "symbol",
+      source: INV_SRC_POINT,
+      "source-layer": slPoint,
+      minzoom: MIN_ZOOM_LABELS,
+      filter,
+      layout: {
+        visibility: "none",
+        "text-field": "—",
+        "text-font": ["Open Sans Bold", "Arial Unicode MS Bold", "Open Sans Regular"],
+        "text-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          15.5,
+          12,
+          16.5,
+          15,
+          18,
+          18,
+        ],
+        "text-anchor": "center",
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
+        "text-optional": true,
+        "symbol-placement": "point",
+        "symbol-spacing": 250,
+      },
+      paint: {
+        "text-color": "#ffffff",
+        "text-halo-color": "rgba(0, 0, 0, 0.55)",
+        "text-halo-width": 1.35,
+      },
+    });
+  }
+
+  if (!map.getLayer(INV_LAYER_POLY)) {
+    map.addLayer({
+      id: INV_LAYER_POLY,
+      type: "fill",
+      source: INV_SRC_POLY,
+      "source-layer": slPoly,
+      minzoom: MIN_ZOOM_POLYGON,
+      filter,
+      layout: { visibility: "none" },
+      paint: { "fill-color": "#cccccc", "fill-opacity": 0.78 },
+    });
+  }
+
+  if (!map.getLayer(INV_LAYER_POLY_OUTLINE)) {
+    map.addLayer({
+      id: INV_LAYER_POLY_OUTLINE,
+      type: "line",
+      source: INV_SRC_POLY,
+      "source-layer": slPoly,
+      minzoom: MIN_ZOOM_POLYGON,
+      filter,
+      layout: { visibility: "none" },
+      paint: { "line-color": "#333333", "line-width": 1 },
+    });
+  }
+
+  _layersReady = true;
+  return true;
+}
+
+function syncActiveVisibility(map) {
+  if (!map || !_layersReady) return;
+  const below = isBelowInvMinZoom(map);
+  const isPoly = _activeField ? isInvPolygonLayer(_activeField) : false;
+  const show = Boolean(_activeField) && !below && !_invGestureHidden;
+  const z = mapZoomLevel(map);
+
+  const setVis = (id, on) => {
+    if (!map.getLayer(id)) return;
+    try {
+      map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+    } catch {
+      /* noop */
+    }
+  };
+
+  setVis(INV_LAYER_POINT_BG, show && !isPoly);
+  setVis(
+    INV_LAYER_POINT_LABEL,
+    show && !isPoly && z >= MIN_ZOOM_LABELS,
+  );
+  setVis(INV_LAYER_POLY, show && isPoly);
+  setVis(INV_LAYER_POLY_OUTLINE, show && isPoly);
+}
+
+function applyActiveIndicatorStyle(map) {
+  if (!map || !_layersReady || !_activeField) return;
+  const layerDef = getInvLayer(_activeField);
+  const field = activeFieldKey();
+  const isPoly = isInvPolygonLayer(_activeField);
+
+  if (isPoly) {
+    const fill = entornoMatchExpr(field);
+    if (map.getLayer(INV_LAYER_POLY)) {
+      map.setPaintProperty(INV_LAYER_POLY, "fill-color", fill);
+    }
+    bindInvMapTooltips(map, [INV_LAYER_POLY]);
+  } else {
+    const color = layerDef?.color || "#66bb6a";
+    const badge = layerBadgeStyle(color);
+    const textColor = badgeTextColor(color);
+    const textHalo =
+      textColor === "#ffffff" ? "rgba(0, 0, 0, 0.5)" : "rgba(255, 255, 255, 0.75)";
+    if (map.getLayer(INV_LAYER_POINT_BG)) {
+      map.setPaintProperty(INV_LAYER_POINT_BG, "circle-color", color);
+      map.setPaintProperty(INV_LAYER_POINT_BG, "circle-stroke-color", badge.border);
+    }
+    if (map.getLayer(INV_LAYER_POINT_LABEL)) {
+      map.setLayoutProperty(INV_LAYER_POINT_LABEL, "text-field", pointLabelExpr(field));
+      map.setPaintProperty(INV_LAYER_POINT_LABEL, "text-color", textColor);
+      map.setPaintProperty(INV_LAYER_POINT_LABEL, "text-halo-color", textHalo);
+    }
+    bindInvMapTooltips(map, [INV_LAYER_POINT_BG]);
+  }
+
+  applyMunFilter(map);
+  syncActiveVisibility(map);
+}
+
+function syncInvMvtOnMap(map) {
+  if (!map) return;
+  if (!ensureInvMvtLayers(map)) return;
+  applyMunFilter(map);
+
   if (!_activeField) {
-    clearLayerInternal();
+    setInvLayersVisible(map, false);
     setStatus("Selecciona un indicador del panel para ver etiquetas en el mapa.");
     return;
   }
 
-  const layerDef = getInvLayer(_activeField);
-  const isPolygon = layerDef && layerDef.render === "polygon";
-
-  if (enforceInvZoomVisibility(map)) return;
-  const z = mapZoomLevel(map);
-  const cve = padCve3(cve_mun);
-  const fetchGen = ++_fetchGen;
+  const cve = padCve3(_getCveMun ? _getCveMun() : null);
   if (!cve) {
-    clearLayerInternal();
+    setInvLayersVisible(map, false);
     setStatus("Selecciona un municipio para consultar el INV.", true);
     return;
   }
 
-  const b = map.getBounds();
-  const swLL = b.getSouthWest();
-  const neLL = b.getNorthEast();
-  const toMerc = (lng, lat) => {
-    const x = (lng * 20037508.34) / 180;
-    const y =
-      (Math.log(Math.tan((Math.PI / 4) + (Math.PI / 180) * lat * 0.5)) * 20037508.34) /
-      Math.PI;
-    return { x, y };
-  };
-  const rawSw = toMerc(swLL.lng, swLL.lat);
-  const rawNe = toMerc(neLL.lng, neLL.lat);
-  const padded = padMercBbox(rawSw, rawNe);
-  const fetchKey = buildFetchKey(cve, _activeField, isPolygon, padded.sw, padded.ne);
-  if (_fetchInFlight && fetchKey === _lastFetchKey) return;
+  if (isBelowInvMinZoom(map)) {
+    setInvLayersVisible(map, false);
+    const z = mapZoomLevel(map);
+    const minZ = getMinZoomForField(_activeField);
+    const isPolygon = isInvPolygonLayer(_activeField);
+    setStatus(
+      `Zoom ${z}: acerca a ${minZ}+ para ver ${isPolygon ? "polígonos" : "etiquetas"} (capa oculta).`,
+    );
+    syncInvVivHint(map);
+    return;
+  }
 
-  if (_abort) {
+  applyActiveIndicatorStyle(map);
+  setStatus("");
+  syncInvVivHint(map);
+}
+
+function clearLayerInternal() {
+  const map = getLeafletMap();
+  if (!map) {
+    _layersReady = false;
+    return;
+  }
+  unbindInvMapTooltips(map);
+  for (const id of invLayerIdsToRemove()) {
     try {
-      _abort.abort();
+      if (map.getLayer(id)) map.removeLayer(id);
+      if (map.getSource(id)) map.removeSource(id);
     } catch {
       /* noop */
     }
   }
-  _abort = new AbortController();
-  _fetchInFlight = true;
-  _lastFetchKey = fetchKey;
-
-  setStatus("Cargando manzanas…");
-
-  const u = new URL(API_INV_BBOX, window.location.href);
-  u.searchParams.set("cve_mun", cve);
-  u.searchParams.set("field", (layerDef && layerDef.field) || _activeField);
-  if (isPolygon) u.searchParams.set("mode", "polygon");
-  u.searchParams.set("xmin", String(padded.sw.x));
-  u.searchParams.set("ymin", String(padded.sw.y));
-  u.searchParams.set("xmax", String(padded.ne.x));
-  u.searchParams.set("ymax", String(padded.ne.y));
-
-  let json;
-  try {
-    const res = await fetch(u.toString(), { signal: _abort.signal, cache: "no-store" });
-    json = await res.json();
-  } catch (err) {
-    _fetchInFlight = false;
-    if (err && err.name === "AbortError") return;
-    if (fetchGen !== _fetchGen) return;
-    setStatus("No se pudo consultar atlas.c_inv.", true);
-    return;
-  }
-
-  _fetchInFlight = false;
-  if (fetchGen !== _fetchGen) return;
-
-  if (!json || json.ok !== true) {
-    const msg = json && json.message ? String(json.message) : "Error en la consulta INV.";
-    setStatus(msg, true);
-    return;
-  }
-
-  const fc = json.featureCollection;
-  const feats = fc && Array.isArray(fc.features) ? fc.features : [];
-  let shown = 0;
-  for (const f of feats) {
-    const v = f && f.properties ? Number(f.properties.value) : NaN;
-    if (v != null && !Number.isNaN(v)) shown += 1;
-  }
-
-  if (!feats.length) {
-    if (_layer) {
-      setStatus(`Sin manzanas en esta vista; se mantienen los datos previos (zoom ${z}).`, true);
-      return;
-    }
-    setStatus(`Sin manzanas en esta vista (cve ${cve}). Prueba otro zoom o municipio.`, true);
-    return;
-  }
-
-  if (enforceInvZoomVisibility(map)) return;
-
-  renderInvGeoJsonOnMap(map, fc, isPolygon, layerDef);
-  syncInvVivHint(map);
-  const total = json.count != null ? json.count : feats.length;
-  const tipo = isPolygon ? "polígono(s)" : "manzana(s)";
-  setStatus(`${total} ${tipo} · ${shown} con valor · zoom ${z}`);
+  _layersReady = false;
 }
 
-function scheduleFetchAndRender(map, cve_mun) {
-  if (_refreshTimer) clearTimeout(_refreshTimer);
-  _refreshTimer = setTimeout(() => {
-    _refreshTimer = null;
-    void fetchAndRender(map, cve_mun);
-  }, 150);
+export function clearInvVivLayer() {
+  clearLayerInternal();
+}
+
+export function teardownInvVivMode() {
+  clearInvVivLayer();
+  _activeField = null;
+  const map = getLeafletMap();
+  unbindInvGesturePerf(map);
+  if (map && _munFilterHandler) {
+    map.off("moveend", _munFilterHandler);
+    map.off("zoomend", _munFilterHandler);
+  }
+  _munFilterHandler = null;
+  if (map && _mapZoomGuardHandler) {
+    map.off("zoomend", _mapZoomGuardHandler);
+  }
+  _mapZoomGuardHandler = null;
+  unbindInvMapTooltips(map);
+  if (_invTipEl) {
+    try {
+      _invTipEl.remove();
+    } catch {
+      /* noop */
+    }
+    _invTipEl = null;
+  }
+  removeInvVivMapControls(map);
 }
 
 /**
@@ -838,61 +848,80 @@ export function attachInvVivMap(options = {}) {
 
     ensureControls(map);
     syncEntornoMapLegend(map);
+    bindInvGesturePerf(map);
 
-    if (_mapRefreshHandler) {
-      map.off("moveend", _mapRefreshHandler);
-      map.off("zoomend", _mapRefreshHandler);
+    if (_munFilterHandler) {
+      map.off("moveend", _munFilterHandler);
+      map.off("zoomend", _munFilterHandler);
     }
     if (_mapZoomGuardHandler) {
-      map.off("zoom", _mapZoomGuardHandler);
+      map.off("zoomend", _mapZoomGuardHandler);
     }
 
-    _mapRefreshHandler = () => {
-      if (enforceInvZoomVisibility(map)) return;
-      const cve = _getCveMun ? _getCveMun() : null;
-      scheduleFetchAndRender(map, cve);
+    // Solo sincroniza filtro/visibilidad; las teselas las pide MapLibre.
+    _munFilterHandler = () => {
+      syncInvMvtOnMap(map);
     };
 
     _mapZoomGuardHandler = () => {
-      if (enforceInvZoomVisibility(map)) return;
+      if (isBelowInvMinZoom(map)) {
+        setInvLayersVisible(map, false);
+        hideInvTip(map);
+      }
     };
 
-    map.on("moveend", _mapRefreshHandler);
-    map.on("zoomend", _mapRefreshHandler);
-    map.on("zoom", _mapZoomGuardHandler);
-    const cve0 = _getCveMun ? _getCveMun() : null;
-    const mapFrame = document.getElementById("mapFrame");
-    if (cve0 && mapFrame) {
-      scheduleMunicipioMapFocus(mapFrame, cve0, "inv");
-    }
+    map.on("moveend", _munFilterHandler);
+    map.on("zoomend", _munFilterHandler);
+    map.on("zoomend", _mapZoomGuardHandler);
+    // Focus municipal: solo desde app.js (evitar 2º schedule que aborta el fit).
 
-    whenAtlasMapReady(() => _mapRefreshHandler());
-
-    // Tras autozoom municipal (async), reintentar carga de etiquetas.
-    setTimeout(_mapRefreshHandler, 400);
-    setTimeout(_mapRefreshHandler, 900);
-    setTimeout(_mapRefreshHandler, 1600);
+    whenAtlasMapReady(() => syncInvMvtOnMap(map));
+    setTimeout(() => syncInvMvtOnMap(map), 400);
+    setTimeout(() => syncInvMvtOnMap(map), 900);
   };
 
   tryAttach(0);
 }
 
-/** Fuerza recarga de manzanas INV (p. ej. tras cambiar municipio). */
+/** Fuerza resync INV (p. ej. tras cambiar municipio). */
 export function refreshInvVivNow() {
   const map = getLeafletMap();
-  if (!map || !_mapRefreshHandler) return;
-  _mapRefreshHandler();
+  if (!map) return;
+  syncInvMvtOnMap(map);
+}
+
+/**
+ * Tras cambio de territorio (cve_ent): catálogo de paquete + URLs MVT prefijadas.
+ * Si la instancia no tiene geo.c_inv, apaga capas.
+ */
+export async function handleInvTerritoryChange() {
+  resetInvEngineProbe();
+  const ok = await probeInvEngine({ force: true });
+  if (!ok) {
+    clearInvVivLayer();
+    _activeField = null;
+    return { ok: false };
+  }
+  try {
+    await loadInvCatalog({ force: true });
+  } catch (err) {
+    console.warn("[invViv] catálogo tras territorio:", err);
+  }
+  const map = getLeafletMap();
+  if (map) {
+    // Actualiza tiles URL (amigo_NN_…_c_inv_*) sin recrear capas si ya existen.
+    ensureMartinSource(map, INV_SRC_POINT, INV_TABLE_POINT);
+    ensureMartinSource(map, INV_SRC_POLY, INV_TABLE_POLY);
+    syncInvMvtOnMap(map);
+  }
+  return { ok: true, enabled: isInvEngineEnabled() };
 }
 
 export function setInvVivActive(fieldId) {
   const id = fieldId && String(fieldId).trim() ? String(fieldId).trim() : "";
   if (!id) return;
   _activeField = id;
-  _lastFetchKey = null;
-  if (_refreshTimer) {
-    clearTimeout(_refreshTimer);
-    _refreshTimer = null;
-  }
+
   const titleEl = document.getElementById("invVivActiveLabel");
   if (titleEl) titleEl.textContent = getIndicatorLabel(_activeField);
 
@@ -912,7 +941,8 @@ export function setInvVivActive(fieldId) {
 
   const map = getLeafletMap();
   if (map) {
-    void fetchAndRender(map, _getCveMun ? _getCveMun() : null);
+    whenAtlasMapReady(() => syncInvMvtOnMap(map));
+    syncInvMvtOnMap(map);
   }
 }
 

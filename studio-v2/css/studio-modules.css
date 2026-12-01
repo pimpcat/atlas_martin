@@ -1387,20 +1387,146 @@ html[data-theme="oscuro"] .grosig-shell-v2__sidebar nav:active::-webkit-scrollba
   overflow-y: auto;
 }
 
+/*
+ * Indicadores: priorizar espacio útil arriba; Historial+Versiones abajo.
+ * max-height EXPLÍCITO en los scrollers (si solo hay flex+overflow:hidden del
+ * padre, el hijo crece con el contenido, se recorta y la rueda no hace scroll).
+ */
+.gs2-studio-data-refresh:has(> #drHistoryModePanel.dr-history-with-form:not(.d-none)) > .row {
+  flex: 1 1 62%;
+  min-height: 0;
+  max-height: none;
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form:not(.d-none) {
+  flex: 0 0 auto;
+  margin-top: 0.35rem !important;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form:not(.d-none) > p {
+  flex-shrink: 0;
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form:not(.d-none) > p.small.text-muted {
+  display: none;
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form:not(.d-none) > #drHistoryModeHint {
+  margin-bottom: 0.25rem !important;
+  padding-top: 0.3rem !important;
+  padding-bottom: 0.3rem !important;
+  font-size: 0.78rem;
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form:not(.d-none) > .row {
+  flex: 0 0 auto;
+  margin: 0;
+  align-items: stretch;
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form > .row > [class*="col-"] > .card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form > .row > [class*="col-"] > .card > .card-header {
+  flex-shrink: 0;
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+}
+
+/* Historial: scroller con tope fijo → rueda del mouse y slider visibles */
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form .table-responsive {
+  max-height: 9rem !important;
+  height: 9rem !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(80, 80, 80, 0.65) rgba(0, 0, 0, 0.06);
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form .table-responsive::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form .table-responsive::-webkit-scrollbar-thumb {
+  background: rgba(80, 80, 80, 0.55);
+  border-radius: 4px;
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form .table-responsive::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* Versiones: #drVersionsList ES el card-body */
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form #drVersionsList {
+  max-height: 9rem !important;
+  height: 9rem !important;
+  padding: 0.45rem !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(80, 80, 80, 0.65) rgba(0, 0, 0, 0.06);
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form #drVersionsList::-webkit-scrollbar {
+  width: 8px;
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form #drVersionsList::-webkit-scrollbar-thumb {
+  background: rgba(80, 80, 80, 0.55);
+  border-radius: 4px;
+}
+
+.gs2-studio-data-refresh > #drHistoryModePanel.dr-history-with-form #drVersionsList::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* Pestaña Historial / Rollback: columna izquierda oculta → no reservar espacio vacío */
+.gs2-studio-data-refresh > .row:has(> .dr-refresh-col.d-none) {
+  flex: 0 0 0 !important;
+  min-height: 0 !important;
+  height: 0;
+  overflow: hidden;
+  margin: 0 !important;
+}
+
+.gs2-studio-data-refresh:has(> .row > .dr-refresh-col.d-none) > #drHistoryModePanel:not(.d-none) {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
 /* Historial / Rollback: no heredar el min-height:0 del sidebar (colapsaba el panel). */
 .gs2-studio-data-refresh #drHistoryModePanel .card:has(#drVersionsList) {
-  min-height: 16rem;
+  min-height: 8rem;
   display: flex;
   flex-direction: column;
 }
 
 .gs2-studio-data-refresh #drHistoryModePanel #drVersionsList {
   flex: 1 1 auto;
-  min-height: 12rem;
-  max-height: 55vh;
+  min-height: 6rem;
+  max-height: 40vh;
   overflow-x: hidden;
-  overflow-y: auto;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
 }
+
+/* En Indicadores (under-preview) el max-height lo anula la regla específica de arriba. */
 
 .gs2-studio-data-refresh > .row > .col-lg-7 {
   min-height: 0;

@@ -183,12 +183,19 @@ const OSM_TILES = [
 ];
 /** Mapa base topográfico gris INEGI MDM v6.1 vía proxy FastAPI (WMTS sin CORS directo). */
 const INEGI_WMTS_TILES = [apiUrl("/api/inegi/wmts/tile?z={z}&x={x}&y={y}&v=gris")];
+/**
+ * Teselas nativas hasta 17. Con caché Nginx/disco las respuestas son rápidas;
+ * el tope de paralelismo evita saturar /api en el primer barrido en frío.
+ */
+const INEGI_WMTS_MAXZOOM = 17;
+const INEGI_PARALLEL_IMAGE_REQUESTS = 6;
+const DEFAULT_PARALLEL_IMAGE_REQUESTS = 16;
 const ESRI_SAT = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 
-/** DPR del canvas MapLibre (afecta todo el mapa, no solo raster). */
+/** DPR del canvas MapLibre. Cap 2: 2.5× en HiDPI dispara fillrate y congela el hilo UI. */
 function getMapPixelRatio() {
   if (typeof window === "undefined") return 1;
-  return Math.min(Math.max(window.devicePixelRatio || 1, 1), 2.5);
+  return Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
 }
 
 /** MSAA WebGL + preferencia GPU — suaviza líneas/polígonos vectoriales (MapOptions.antialias). */
@@ -575,6 +582,7 @@ function syncVisorSharedThematicLayers(map, cve, forceAllOff = false) {
   setHidroCorrientesVisible(map, on("hidro_corrientes"), mun);
   setHidroCuerposVisible(map, on("hidro_cuerpos"), mun);
   setCurnivelLayersVisible(map, on("curvas_nivel"), mun);
+  setLayerVisible(map, "ly-clima", on("clima"), mun || pad3(_focusCve || "001"));
 
   for (const key of Object.keys(VISOR_ONLY_LABEL_SPECS)) {
     ensureVisorOnlyLabelLayer(map, key);
@@ -891,8 +899,11 @@ function resetVisorThematicLayerFlags() {
   });
   for (const key of Object.keys(_visorSharedActive)) {
     _visorSharedActive[key] = false;
+    _visorSharedKeyGen[key] = (_visorSharedKeyGen[key] || 0) + 1;
   }
   _usoSueloActive = false;
+  _usoSueloOpGen += 1;
+  _thematicHideGen += 1;
 }
 
 function applyHomeVectorRenderQuality(map) {
@@ -970,9 +981,16 @@ const RASTER_OSM_PAINT = {
   "raster-resampling": "linear",
 };
 
+/** INEGI: linear + fade corto (sin apagar capa) para overzoom menos “cuadriculado”. */
+const RASTER_INEGI_PAINT = {
+  ...RASTER_BASE_PAINT,
+  "raster-resampling": "linear",
+  "raster-fade-duration": 150,
+};
+
 const BASE_LAYER_PAINT = {
   "base-osm": RASTER_OSM_PAINT,
-  "base-inegi": RASTER_BASE_PAINT,
+  "base-inegi": RASTER_INEGI_PAINT,
   "base-sat": RASTER_BASE_PAINT,
 };
 
@@ -1326,8 +1344,11 @@ const _visorSharedActive = {
   hidro_corrientes: false,
   hidro_cuerpos: false,
   curvas_nivel: false,
+  clima: false,
 };
 const _visorSharedKeyGen = Object.create(null);
+/** Invalida hide async (forceAllOff) tras reactivar capas. */
+let _thematicHideGen = 0;
 
 function pad3(cve) {
   const n = String(cve ?? "").replace(/\D/g, "");
@@ -1981,14 +2002,22 @@ function setMunicipioHighlightVisible(map, cve, visible) {
 /** Solo contorno municipal (Datos geográficos, visor, inventario). */
 function setMunicipioOutlineOnly(map, cve, visible) {
   setMunicipioHighlightVisible(map, null, false);
-  if (!map.getLayer(LAYER_IDS.marcoMun)) return;
-  if (visible && cve) {
-    map.setFilter(LAYER_IDS.marcoMun, marcoMunFilter(cve));
-    safeSetLayout(map, LAYER_IDS.marcoMun, "visibility", "visible");
-  } else {
-    map.setFilter(LAYER_IDS.marcoMun, ["literal", false]);
-    safeSetLayout(map, LAYER_IDS.marcoMun, "visibility", "none");
-  }
+  const apply = (m) => {
+    if (!m?.getLayer(LAYER_IDS.marcoMun)) return false;
+    if (visible && cve) {
+      m.setFilter(LAYER_IDS.marcoMun, marcoMunFilter(cve));
+      safeSetLayout(m, LAYER_IDS.marcoMun, "visibility", "visible");
+    } else {
+      m.setFilter(LAYER_IDS.marcoMun, ["literal", false]);
+      safeSetLayout(m, LAYER_IDS.marcoMun, "visibility", "none");
+    }
+    return true;
+  };
+  if (apply(map)) return;
+  // Capa aún no creada (arranque / cambio de estilo): reintentar al estar listo.
+  whenAtlasMapReady((readyMap) => {
+    apply(readyMap || map || _map);
+  });
 }
 
 /** Quita bloqueo de zoom/pan del modo Inicio. */
@@ -2061,15 +2090,80 @@ function syncBaseLayerButtons() {
   if (select) select.value = _activeBase;
 }
 
+/** ¿Capa raster de basemap del sistema / catálogo (debe quedar bajo overlays)? */
+function isSystemBasemapRasterLayerId(id) {
+  const lid = String(id || "");
+  if (BASE_LAYER_IDS.includes(lid)) return true;
+  if (lid === "base-local-raster" || lid === "base-local") return true;
+  try {
+    return getCustomBasemaps().some((b) => customBasemapLayerId(b.id) === lid);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Primera capa que no es basemap (bright local / raster sistema).
+ * Ahí se insertan los rasters base para no tapar temáticas.
+ */
+function firstOverlayAnchorLayerId(map) {
+  const layers = map?.getStyle?.()?.layers || [];
+  for (const lyr of layers) {
+    const id = lyr?.id;
+    if (!id) continue;
+    if (String(id).startsWith("base-bright-")) continue;
+    if (isSystemBasemapRasterLayerId(id)) continue;
+    return id;
+  }
+  return undefined;
+}
+
+/** Reubica rasters de basemap debajo de admin/temáticas (agnóstico a ids de capas Studio). */
+function pinBasemapRastersUnderOverlays(map) {
+  if (!map?.getStyle) return;
+  const anchor = firstOverlayAnchorLayerId(map);
+  if (!anchor || !map.getLayer(anchor)) return;
+  const customIds = getCustomBasemaps().map((b) => customBasemapLayerId(b.id));
+  const order = [...BASE_LAYER_IDS, "base-local-raster", ...customIds];
+  for (const id of order) {
+    if (!map.getLayer(id)) continue;
+    try {
+      map.moveLayer(id, anchor);
+    } catch {
+      /* noop */
+    }
+  }
+}
+
 function addRasterBaseLayer(map, layerId, sourceId, visible, paint = RASTER_BASE_PAINT) {
   if (map.getLayer(layerId)) return;
-  map.addLayer({
+  const beforeId = firstOverlayAnchorLayerId(map);
+  const spec = {
     id: layerId,
     type: "raster",
     source: sourceId,
     layout: { visibility: visible ? "visible" : "none" },
     paint,
-  });
+  };
+  try {
+    if (beforeId && map.getLayer(beforeId)) map.addLayer(spec, beforeId);
+    else map.addLayer(spec);
+  } catch {
+    map.addLayer(spec);
+  }
+}
+
+/** Limita peticiones de imagen en paralelo cuando el basemap es INEGI (mismo origen que la API). */
+function syncInegiParallelImageRequests() {
+  const ml = getMaplibregl();
+  if (!ml || typeof ml.setMaxParallelImageRequests !== "function") return;
+  const n =
+    _activeBase === "inegi" ? INEGI_PARALLEL_IMAGE_REQUESTS : DEFAULT_PARALLEL_IMAGE_REQUESTS;
+  try {
+    ml.setMaxParallelImageRequests(n);
+  } catch {
+    /* noop */
+  }
 }
 
 function recreateOsmBaseLayer(map) {
@@ -2105,28 +2199,42 @@ function ensureBaseLayers(map) {
       type: "raster",
       tiles: INEGI_WMTS_TILES,
       tileSize: 256,
-      maxzoom: 19,
+      maxzoom: INEGI_WMTS_MAXZOOM,
       attribution: "© INEGI",
     });
-    addRasterBaseLayer(map, "base-inegi", "base-inegi", _activeBase === "inegi");
+    addRasterBaseLayer(
+      map,
+      "base-inegi",
+      "base-inegi",
+      _activeBase === "inegi",
+      RASTER_INEGI_PAINT,
+    );
   } else {
     try {
-      const cur = map.getSource("base-inegi").tiles?.[0] || "";
-      if (
+      const src = map.getSource("base-inegi");
+      const cur = src.tiles?.[0] || "";
+      const needsRebuild =
         cur.includes("gaiamapas") ||
         cur.includes("gaiamapas3") ||
-        cur.includes("REQUEST=GetMap")
-      ) {
+        cur.includes("REQUEST=GetMap") ||
+        (typeof src.maxzoom === "number" && src.maxzoom !== INEGI_WMTS_MAXZOOM);
+      if (needsRebuild) {
         if (map.getLayer("base-inegi")) map.removeLayer("base-inegi");
         map.removeSource("base-inegi");
         map.addSource("base-inegi", {
           type: "raster",
           tiles: INEGI_WMTS_TILES,
           tileSize: 256,
-          maxzoom: 19,
+          maxzoom: INEGI_WMTS_MAXZOOM,
           attribution: "© INEGI",
         });
-        addRasterBaseLayer(map, "base-inegi", "base-inegi", _activeBase === "inegi");
+        addRasterBaseLayer(
+          map,
+          "base-inegi",
+          "base-inegi",
+          _activeBase === "inegi",
+          RASTER_INEGI_PAINT,
+        );
       }
     } catch {
       /* noop */
@@ -2157,6 +2265,8 @@ function ensureBaseLayers(map) {
       }
     });
   });
+  // INEGI/sat pueden recrearse tarde: sin pin quedan encima de Medio físico / overlays.
+  pinBasemapRastersUnderOverlays(map);
 }
 
 function syncRefocusControlVisibility() {
@@ -3715,12 +3825,11 @@ function ensureOverlayLayer(map, def) {
   return layerId;
 }
 
-function hideVisorThematicLayersOnMap(map) {
+function hideVisorThematicLayersOnMap(map, expectedGen = null) {
   if (!map) return;
+  if (expectedGen != null && expectedGen !== _thematicHideGen) return;
   ensureThematicMartinLayers(map);
   syncOverlayLayersFromState(map, null, { forceAllOff: true });
-  const c = pad3(_focusCve || "001");
-  setLayerVisible(map, "ly-clima", false, c);
 }
 
 /** Apaga todas las sub-capas de un overlay temático. */
@@ -4180,6 +4289,7 @@ function notifyVisorOverlaysChanged() {
 export function clearVisorThematicLayersOnMap() {
   _overlayOpGen += 1;
   _usoSueloOpGen += 1;
+  const hideGen = ++_thematicHideGen;
   _usoSueloActive = false;
   allOverlayDefs().forEach((d) => {
     _overlayActive[d.key] = false;
@@ -4190,10 +4300,10 @@ export function clearVisorThematicLayersOnMap() {
     _visorSharedKeyGen[key] = (_visorSharedKeyGen[key] || 0) + 1;
   }
   if (_map && _atlasLayersReady && atlasCanMutateStyle(_map)) {
-    hideVisorThematicLayersOnMap(_map);
+    hideVisorThematicLayersOnMap(_map, hideGen);
     return;
   }
-  whenAtlasMapReady(hideVisorThematicLayersOnMap);
+  whenAtlasMapReady((map) => hideVisorThematicLayersOnMap(map, hideGen));
 }
 
 function setLayerVisible(map, layerId, visible, cve, options = {}) {
@@ -4358,10 +4468,13 @@ function ensureMap(containerEl) {
     };
   }
 
+  syncInegiParallelImageRequests();
+
   _map.on("load", () => {
     ensureMapGlyphs(_map);
     prefetchLocalBasemapCatalog();
     ensureBaseLayers(_map);
+    syncInegiParallelImageRequests();
     ensureMarcoLayers(_map);
     applyHomeVectorRenderQuality(_map);
     ensureThematicMartinLayers(_map);
@@ -4914,6 +5027,17 @@ export async function setMunicipioMapFocus(containerEl, cve_mun, profile = "defa
     }
   }
   syncOverlayLayersFromState(map, _focusCve);
+
+  // Reafirmar contorno: al salir de Inicio / tras basemap INEGI el marco puede
+  // quedar oculto hasta que llega el focus (no depende de GeoJSON INV).
+  if (isOutlineOnlyProfile(profile) && _focusCve) {
+    setMunicipioOutlineOnly(map, _focusCve, true);
+    try {
+      stackHomeLayers(map);
+    } catch {
+      /* noop */
+    }
+  }
 }
 
 function syncOverlayCve(cve) {
@@ -4978,10 +5102,8 @@ function applyHomeMapModeLayers(map, homeMode) {
   const show = (id, on) => safeSetLayout(map, id, "visibility", on ? "visible" : "none");
   if (homeMode) {
     setMunicipioOutlineOnly(map, null, false);
-    allOverlayDefs().forEach((d) => {
-      _overlayActive[d.key] = false;
-    });
-    hideVisorThematicLayersOnMap(map);
+    resetVisorThematicLayerFlags();
+    hideVisorThematicLayersOnMap(map, _thematicHideGen);
     hideGeoThematicLayersOnMap(map);
     ensureHomeGeometryStack(map);
     show(LAYER_IDS.entFill, true);
@@ -5338,11 +5460,15 @@ export function setMapBaseLayer(kind, opts = {}) {
   _activeBase = normalizeBaseKind(kind);
   // El botón debe reflejar la intención de inmediato (aunque la capa espere al estilo).
   syncBaseLayerButtons();
+  syncInegiParallelImageRequests();
   whenAtlasMapReady((map) => {
     ensureBaseLayers(map);
+    pinBasemapRastersUnderOverlays(map);
 
     const applyVisibility = () => {
       applyBaseVisibilityOnMap(map, _activeBase);
+      pinBasemapRastersUnderOverlays(map);
+      scheduleVisorOverlayRestack(map);
       syncBaseLayerButtons();
       refreshHomeMapAfterBasemapChange();
       syncGeoMacroBasemap(_activeBase);
@@ -5365,17 +5491,34 @@ export function setMapBaseLayer(kind, opts = {}) {
     map.once("idle", () => {
       if (_activeBase !== intended) return;
       applyBaseVisibilityOnMap(map, _activeBase);
+      pinBasemapRastersUnderOverlays(map);
+      scheduleVisorOverlayRestack(map);
       syncBaseLayerButtons();
     });
   });
 }
 
-/** Contorno municipal del municipio activo (no el límite estatal). */
-export function setMarcoWmsVisible(visible) {
+/**
+ * Contorno municipal del municipio activo (no el límite estatal).
+ * @param {boolean} visible
+ * @param {string|null} [cve_mun] CVE provisional al entrar al modo (antes del focus async).
+ */
+export function setMarcoWmsVisible(visible, cve_mun = null) {
   if (!_map) return;
-  const v = visible ? "visible" : "none";
+  const provisional = cve_mun ? pad3(cve_mun) : null;
   whenAtlasMapReady((map) => {
-    safeSetLayout(map, LAYER_IDS.marcoMun, "visibility", v);
+    if (!visible) {
+      setMunicipioOutlineOnly(map, null, false);
+      return;
+    }
+    const cve = provisional || _focusCve;
+    // Contorno con filtro desde el primer frame (evita capa “visible” sin geometría).
+    if (cve) {
+      if (!_focusCve) _focusCve = cve;
+      setMunicipioOutlineOnly(map, cve, true);
+      return;
+    }
+    safeSetLayout(map, LAYER_IDS.marcoMun, "visibility", "visible");
   });
 }
 
@@ -5413,6 +5556,7 @@ function setOverlayActive(key, active, cve_mun) {
   _overlayKeyGen[key] = (_overlayKeyGen[key] || 0) + 1;
   const keyGen = _overlayKeyGen[key];
   _overlayActive[key] = active;
+  if (active) _thematicHideGen += 1;
   if (!active && atlasCanMutateStyle(_map)) {
     forceOverlayGroupOff(_map, key);
   }
@@ -5480,11 +5624,14 @@ function setVisorSharedLayerActive(key, active, cve_mun) {
   _visorSharedKeyGen[key] = (_visorSharedKeyGen[key] || 0) + 1;
   const keyGen = _visorSharedKeyGen[key];
   _visorSharedActive[key] = Boolean(active);
+  // Cualquier reactivación invalida un hide forceAllOff pendiente (async).
+  if (active) _thematicHideGen += 1;
   const cve = resolveVisorOverlayCve(cve_mun);
   if (!active && atlasCanMutateStyle(_map)) {
     if (key === "hidro_corrientes") setHidroCorrientesVisible(_map, false, cve);
     else if (key === "hidro_cuerpos") setHidroCuerposVisible(_map, false, cve);
     else if (key === "curvas_nivel") setCurnivelLayersVisible(_map, false, cve);
+    else if (key === "clima") setLayerVisible(_map, "ly-clima", false, cve);
     setVisorOnlyLabelVisible(_map, key, false, null);
   }
 
@@ -5565,23 +5712,15 @@ export function getRelieveLayerActive() {
   return _relieveActive;
 }
 export function setClimaLayerActive(a, c) {
-  const cve = c || _focusCve || "001";
-  const apply = (map) => {
-    ensureThematicMartinLayers(map);
-    setLayerVisible(map, "ly-clima", Boolean(a), cve);
-  };
-  if (_map && _atlasLayersReady && atlasCanMutateStyle(_map)) {
-    apply(_map);
-    return;
-  }
-  whenAtlasMapReady(apply);
+  setVisorSharedLayerActive("clima", a, c);
 }
 export function getClimaLayerActive() {
-  return _map?.getLayer("ly-clima") && _map.getLayoutProperty("ly-clima", "visibility") === "visible";
+  return !!_visorSharedActive.clima;
 }
 export function setUsoSueloLayerActive(a, c) {
   _usoSueloActive = Boolean(a);
   const opGen = ++_usoSueloOpGen;
+  if (a) _thematicHideGen += 1;
   const cve = c || _focusCve || "001";
   if (!a && atlasCanMutateStyle(_map) && _map.getLayer(MARTIN_USO_SUELO.layerId)) {
     setLayerVisible(_map, MARTIN_USO_SUELO.layerId, false, cve);

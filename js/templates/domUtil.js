@@ -205,11 +205,20 @@ export function applyBarColors(wrap, style = {}) {
   set("--ind-color-barra-hl-claro", claro.barra_hl || claro.serie1);
   set("--ind-color-barra-oscuro", oscuro.barra || oscuro.serie2);
   set("--ind-color-barra-hl-oscuro", oscuro.barra_hl || oscuro.serie1);
+  // Referencia Nacional en chart de entidades (no hardcode de entidad)
+  set(
+    "--ind-color-barra-nat-claro",
+    claro.barra_nacional || claro.nacional || claro.referencia
+  );
+  set(
+    "--ind-color-barra-nat-oscuro",
+    oscuro.barra_nacional || oscuro.nacional || oscuro.referencia
+  );
   // Agrupadas nacional / estatal / municipio
-  set("--ind-color-nacional-claro", claro.nacional);
+  set("--ind-color-nacional-claro", claro.nacional || claro.barra_nacional);
   set("--ind-color-estatal-claro", claro.estatal);
   set("--ind-color-municipio-claro", claro.municipio);
-  set("--ind-color-nacional-oscuro", oscuro.nacional);
+  set("--ind-color-nacional-oscuro", oscuro.nacional || oscuro.barra_nacional);
   set("--ind-color-estatal-oscuro", oscuro.estatal);
   set("--ind-color-municipio-oscuro", oscuro.municipio);
 }
