@@ -1104,7 +1104,7 @@
       "id": "viv_participacion_vivh",
       "group_id": "viv",
       "label": "Participación viviendas particulares habitadas",
-      "subtitle": "Participación % y tasas de crecimiento (INEGI)",
+      "subtitle": "Participación % y tasas de crecimiento (2000–2010 / 2010–2020)",
       "unit": "%",
       "enabled": true,
       "migration_status": "phase6",
@@ -1125,16 +1125,26 @@
           "source_table": "tab_municipal"
         },
         {
-          "key": "creci_00_10",
-          "column": "creci_00_10",
-          "label": "Tasa crecimiento 2000–2010",
+          "key": "creci_viv_pp_prev",
+          "column": "creci_viv_pp_prev",
+          "column_aliases": [
+            "creci_00_10",
+            "CRECI_00_10",
+            "pcreci_00_10"
+          ],
+          "label": "Tasa crecimiento viviendas 2000–2010",
           "type": "percent",
           "source_table": "tab_municipal"
         },
         {
-          "key": "creci_10_20",
-          "column": "creci_10_20",
-          "label": "Tasa crecimiento 2010–2020",
+          "key": "creci_viv_prev_latest",
+          "column": "creci_viv_prev_latest",
+          "column_aliases": [
+            "creci_10_20",
+            "CRECI_10_20",
+            "pcreci_10_20"
+          ],
+          "label": "Tasa crecimiento viviendas 2010–2020",
           "type": "percent",
           "source_table": "tab_municipal"
         }
@@ -1153,12 +1163,12 @@
           "part_por_vivh"
         ],
         "table_metrics": [
-          "creci_00_10",
-          "creci_10_20"
+          "creci_viv_pp_prev",
+          "creci_viv_prev_latest"
         ],
-        "table_title": "Tasa de crecimiento",
+        "table_title": "Tasa de crecimiento (viviendas)",
         "title": "Participación de viviendas particulares habitadas por municipios seleccionados",
-        "footer": "Fuente: INEGI. XII Censo General de Población y Vivienda 2000. Censos de Población y Vivienda 2010 y 2020.\nTabulados del Cuestionario Básico. Vivienda 4."
+        "footer": "Fuente: INEGI. XII Censo General de Población y Vivienda 2000. Censos de Población y Vivienda 2010 y 2020. Tabulados del Cuestionario Básico. Vivienda."
       },
       "api": {
         "path": "/api/vistas/vivienda-participacion",
@@ -1184,13 +1194,13 @@
       "metadata": {
         "enabled": true,
         "title": "Participación viviendas particulares habitadas",
-        "periodicidad": "Test 155",
+        "periodicidad": "Decenal",
         "unidad_medida": "%",
-        "fuente": "INEGI. XII Censo General de Población y Vivienda 2000. Censos de Población y Vivienda 2010 y 2020. Tabulados del Cuestionario Básico. Vivienda 4.",
-        "nota_general": "",
+        "fuente": "INEGI. XII Censo General de Población y Vivienda 2000. Censos de Población y Vivienda 2010 y 2020. Tabulados del Cuestionario Básico. Vivienda.",
+        "nota_general": "Esta información se actualiza cada diez años mediante los Censos de población y vivienda.",
         "notas": [],
         "fecha_inicial": "",
-        "fecha_final": "",
+        "fecha_final": "2020",
         "ultima_actualizacion": ""
       },
       "compare": {
@@ -1198,6 +1208,42 @@
       },
       "legacy": {
         "menu_flag": "viviendaParticipacionVista"
+      },
+      "core_indicator_key": "participacion_viviendas",
+      "refresh_mold": {
+        "core_clave": "participacion_viviendas",
+        "metrics": {
+          "part_por_vivh": {
+            "periodo": "2020",
+            "metrica_clave": "part_por_vivh",
+            "nombre": "Participación porcentual de viviendas particulares",
+            "niveles": [
+              "ENTIDAD",
+              "MUNICIPIO"
+            ]
+          },
+          "creci_viv_pp_prev": {
+            "periodo": "2010",
+            "metrica_clave": "creci_viv_pp_prev",
+            "nombre": "Tasa crecimiento viviendas 2000–2010",
+            "niveles": [
+              "ENTIDAD",
+              "MUNICIPIO"
+            ]
+          },
+          "creci_viv_prev_latest": {
+            "periodo": "2020",
+            "metrica_clave": "creci_viv_prev_latest",
+            "nombre": "Tasa crecimiento viviendas 2010–2020",
+            "niveles": [
+              "ENTIDAD",
+              "MUNICIPIO"
+            ]
+          }
+        }
+      },
+      "amigo": {
+        "core_clave": "participacion_viviendas"
       }
     },
     {
@@ -1208,6 +1254,45 @@
       "unit": "%",
       "enabled": true,
       "migration_status": "phase6",
+      "core_indicator_key": "servicios_viviendas",
+      "amigo": {
+        "core_clave": "servicios_viviendas"
+      },
+      "refresh_mold": {
+        "core_clave": "servicios_viviendas",
+        "metrics": {
+          "por_redo_ener": {
+            "periodo": "2020",
+            "metrica_clave": "por_redo_ener",
+            "nombre": "Electricidad",
+            "niveles": [
+              "NACIONAL",
+              "ENTIDAD",
+              "MUNICIPIO"
+            ]
+          },
+          "por_redo_agua": {
+            "periodo": "2020",
+            "metrica_clave": "por_redo_agua",
+            "nombre": "Agua entubada",
+            "niveles": [
+              "NACIONAL",
+              "ENTIDAD",
+              "MUNICIPIO"
+            ]
+          },
+          "por_redo_drenaje": {
+            "periodo": "2020",
+            "metrica_clave": "por_redo_drenaje",
+            "nombre": "Drenaje",
+            "niveles": [
+              "NACIONAL",
+              "ENTIDAD",
+              "MUNICIPIO"
+            ]
+          }
+        }
+      },
       "source": {
         "primary_table": "atlas.tab_municipal",
         "scope": "national_state_municipio"
@@ -1257,7 +1342,7 @@
           "por_redo_drenaje"
         ],
         "title": "Porcentaje de viviendas particulares habitadas según disponibilidad de principales servicios 2020",
-        "footer": "Fuente: INEGI. Censo de Población y Vivienda 2020. Tabulados interactivos."
+        "footer": "Fuente: INEGI. Censo de Población y Vivienda 2020. Principales resultados por localidad (ITER). Datos abiertos."
       },
       "api": {
         "path": "/api/vistas/vivienda-servicios",
@@ -1278,18 +1363,18 @@
           "xlsx"
         ],
         "target_selector": ".vivienda-servicios-viz",
-        "footer": "Fuente: INEGI. Censo de Población y Vivienda 2020. Tabulados interactivos."
+        "footer": "Fuente: INEGI. Censo de Población y Vivienda 2020. Principales resultados por localidad (ITER). Datos abiertos."
       },
       "metadata": {
         "enabled": true,
         "title": "Servicios en viviendas particulares habitadas",
         "periodicidad": "Test 221116",
         "unidad_medida": "%",
-        "fuente": "INEGI. Censo de Población y Vivienda 2020. Tabulados interactivos.",
+        "fuente": "INEGI. Censo de Población y Vivienda 2020. Principales resultados por localidad (ITER). Datos abiertos.",
         "nota_general": "",
         "notas": [],
         "fecha_inicial": "",
-        "fecha_final": "",
+        "fecha_final": "2020",
         "ultima_actualizacion": ""
       },
       "compare": {
@@ -1428,14 +1513,14 @@
       "metadata": {
         "enabled": true,
         "title": "Población ocupada",
-        "periodicidad": "",
+        "periodicidad": "Decenal",
         "unidad_medida": "Personas",
         "fuente": "INEGI. Censo de Población y Vivienda 2020. Tabulados del Cuestionario Básico. Características económicas 4.",
-        "nota_general": "",
+        "nota_general": "Esta información se actualiza cada diez años mediante los Censos de población y vivienda.",
         "notas": [],
         "fecha_inicial": "",
-        "fecha_final": "",
-        "ultima_actualizacion": ""
+        "fecha_final": "2020",
+        "ultima_actualizacion": "25/01/2021"
       },
       "compare": {
         "enabled": true

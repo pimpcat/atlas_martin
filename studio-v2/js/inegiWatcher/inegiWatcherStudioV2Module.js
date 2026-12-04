@@ -20,24 +20,69 @@ const FAMILY_TABS = [
   { id: "indicadores", label: "Indicadores" },
 ];
 
+/**
+ * Fuentes por familia. `group` alimenta <optgroup> del combo.
+ * Indicadores: mismos grupos del panel lateral / catalog.json
+ * (Sociodemografía, Vivienda, Economía, Gobierno).
+ */
 const SOURCE_TABS = [
-  { id: "marco_geoestadistico", label: "Marco (MGN)", family: "visor" },
-  { id: "colonias_dcah", label: "Colonias (DCAH)", family: "visor" },
-  { id: "localidades_ageeml", label: "Localidades (AGEEML)", family: "visor" },
-  { id: "denue", label: "DENUE", family: "visor" },
-  { id: "agua_saneamiento", label: "Agua/saneamiento (APS)", family: "visor" },
-  { id: "residuos_solidos", label: "Residuos (RSU)", family: "visor" },
-  { id: "clues", label: "Salud (CLUES)", family: "visor" },
-  { id: "red_nacional_caminos", label: "Caminos (RNC)", family: "visor" },
-  { id: "indicadores_poblacion", label: "Población (CPV)", family: "indicadores" },
-  { id: "indicadores_crecimiento", label: "Crecimiento (CPV)", family: "indicadores" },
-  { id: "indicadores_edad_mediana", label: "Edad mediana (CPV)", family: "indicadores" },
-  { id: "indicadores_escolaridad", label: "Escolaridad (CPV)", family: "indicadores" },
-  { id: "indicadores_analfabetismo", label: "Analfabetismo (CPV)", family: "indicadores" },
-  { id: "indicadores_nacimientos", label: "Nacimientos (ENR)", family: "indicadores" },
-  { id: "indicadores_defunciones", label: "Defunciones (EDR)", family: "indicadores" },
-  { id: "indicadores_unidades_medicas", label: "Unidades médicas (CLUES)", family: "indicadores" },
+  { id: "marco_geoestadistico", label: "Marco (MGN)", family: "visor", group: "Territorio" },
+  { id: "colonias_dcah", label: "Colonias (DCAH)", family: "visor", group: "Territorio" },
+  { id: "localidades_ageeml", label: "Localidades (AGEEML)", family: "visor", group: "Territorio" },
+  { id: "denue", label: "DENUE", family: "visor", group: "Economía / UE" },
+  { id: "agua_saneamiento", label: "Agua/saneamiento (APS)", family: "visor", group: "Infraestructura" },
+  { id: "residuos_solidos", label: "Residuos (RSU)", family: "visor", group: "Infraestructura" },
+  { id: "clues", label: "Salud (CLUES)", family: "visor", group: "Salud" },
+  { id: "red_nacional_caminos", label: "Caminos (RNC)", family: "visor", group: "Infraestructura" },
+  // Sociodemografía (orden ≈ catalog.json)
+  { id: "indicadores_poblacion", label: "Población (CPV)", family: "indicadores", group: "Sociodemografía" },
+  { id: "indicadores_crecimiento", label: "Crecimiento (CPV)", family: "indicadores", group: "Sociodemografía" },
+  { id: "indicadores_edad_mediana", label: "Edad mediana (CPV)", family: "indicadores", group: "Sociodemografía" },
+  { id: "indicadores_nacimientos", label: "Nacimientos (ENR)", family: "indicadores", group: "Sociodemografía" },
+  { id: "indicadores_defunciones", label: "Defunciones (EDR)", family: "indicadores", group: "Sociodemografía" },
+  { id: "indicadores_unidades_medicas", label: "Unidades médicas (CLUES)", family: "indicadores", group: "Sociodemografía" },
+  { id: "indicadores_escolaridad", label: "Escolaridad (CPV)", family: "indicadores", group: "Sociodemografía" },
+  { id: "indicadores_analfabetismo", label: "Analfabetismo (CPV)", family: "indicadores", group: "Sociodemografía" },
+  // Vivienda
+  { id: "indicadores_participacion_vivh", label: "Participación vivh (CPV)", family: "indicadores", group: "Vivienda" },
+  { id: "indicadores_servicios_vivh", label: "Servicios vivh (CPV)", family: "indicadores", group: "Vivienda" },
+  // Economía
+  { id: "indicadores_poblacion_ocupada", label: "Población ocupada (CPV)", family: "indicadores", group: "Economía" },
 ];
+
+function sourceSelectHtml(familySources, selectedId) {
+  const groups = [];
+  const seen = new Set();
+  for (const t of familySources) {
+    const g = t.group || "Otros";
+    if (!seen.has(g)) {
+      seen.add(g);
+      groups.push(g);
+    }
+  }
+  const opts = groups
+    .map((g) => {
+      const items = familySources
+        .filter((t) => (t.group || "Otros") === g)
+        .map(
+          (t) =>
+            `<option value="${esc(t.id)}" ${
+              t.id === selectedId ? "selected" : ""
+            }>${esc(t.label)}</option>`,
+        )
+        .join("");
+      return `<optgroup label="${esc(g)}">${items}</optgroup>`;
+    })
+    .join("");
+  return `
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="inegiWatcherSourceTabs">
+      <label class="form-label mb-0 small text-muted" for="inegiWatcherSourceSelect">Fuente</label>
+      <select id="inegiWatcherSourceSelect" class="form-select form-select-sm" style="min-width:16rem;max-width:32rem">
+        ${opts}
+      </select>
+      <span class="small text-muted">${familySources.length} watchers</span>
+    </div>`;
+}
 
 let currentFamilyId = "visor";
 let currentSourceId = "marco_geoestadistico";
@@ -84,6 +129,14 @@ function isIndicadorCrecimiento() {
   return currentSourceId === "indicadores_crecimiento";
 }
 
+function isIndicadorParticipacionVivh() {
+  return currentSourceId === "indicadores_participacion_vivh";
+}
+
+function isIndicadorServiciosVivh() {
+  return currentSourceId === "indicadores_servicios_vivh";
+}
+
 function isIndicadorEdadMediana() {
   return currentSourceId === "indicadores_edad_mediana";
 }
@@ -94,6 +147,10 @@ function isIndicadorEscolaridad() {
 
 function isIndicadorAnalfabetismo() {
   return currentSourceId === "indicadores_analfabetismo";
+}
+
+function isIndicadorPoblacionOcupada() {
+  return currentSourceId === "indicadores_poblacion_ocupada";
 }
 
 function isIndicadorNacimientos() {
@@ -113,12 +170,13 @@ function isIndicadorVitalDual() {
   return isIndicadorNacimientos() || isIndicadorDefunciones();
 }
 
-/** Dual mold (municipal + nacional): ENR/EDR + Escolaridad/Analfabetismo CPV. */
+/** Dual mold (municipal + nacional): ENR/EDR + Escolaridad/Analfabetismo/Ocupada CPV. */
 function isIndicadorDualMold() {
   return (
     isIndicadorVitalDual() ||
     isIndicadorEscolaridad() ||
-    isIndicadorAnalfabetismo()
+    isIndicadorAnalfabetismo() ||
+    isIndicadorPoblacionOcupada()
   );
 }
 
@@ -127,9 +185,12 @@ function isIndicadorMolde() {
   return (
     isIndicadorPoblacion() ||
     isIndicadorCrecimiento() ||
+    isIndicadorParticipacionVivh() ||
+    isIndicadorServiciosVivh() ||
     isIndicadorEdadMediana() ||
     isIndicadorEscolaridad() ||
     isIndicadorAnalfabetismo() ||
+    isIndicadorPoblacionOcupada() ||
     isIndicadorNacimientos() ||
     isIndicadorDefunciones() ||
     isIndicadorUnidadesMedicas()
@@ -282,6 +343,13 @@ function sourceHintText() {
       "<code>socio_analfabetismo</code> + <code>__nacional</code> → Data Refresh dual."
     );
   }
+  if (isIndicadorPoblacionOcupada()) {
+    return (
+      "CPV población ocupada: latest → Características económicas entidad+EUM hoja <code>04</code> " +
+      "(Sexo=Total; col Ocupada; pivote escolaridad) → moldes " +
+      "<code>eco_poblacion_ocupada</code> + <code>__nacional</code> (<code>pea_ocup</code>) → Data Refresh dual."
+    );
+  }
   if (isIndicadorEdadMediana()) {
     return (
       "CPV edad mediana: latest → hoja <code>04</code> col F → " +
@@ -293,6 +361,13 @@ function sourceHintText() {
     return (
       "CPV crecimiento: 3 censos (latest/prev/prev_prev) → " +
       "<code>molde_socio_crecimiento.xlsx</code> (<code>dist_porc</code>, <code>creci_00_10</code>, <code>creci_10_20</code>) → Data Refresh. " +
+      "Periodos CAGR editables en este perfil."
+    );
+  }
+  if (isIndicadorParticipacionVivh()) {
+    return (
+      "CPV participación vivh: 3 censos vivienda (latest/prev/prev_prev) → " +
+      "<code>molde_viv_participacion_vivh.xlsx</code> (<code>part_por_vivh</code>, <code>creci_viv_pp_prev</code>, <code>creci_viv_prev_latest</code>) → Data Refresh. " +
       "Periodos CAGR editables en este perfil."
     );
   }
@@ -329,15 +404,7 @@ function renderShell() {
         </li>`
       ).join("")}
     </ul>
-    <ul class="nav nav-tabs mb-3" id="inegiWatcherSourceTabs" role="tablist">
-      ${familySources.map(
-        (t) => `
-        <li class="nav-item" role="presentation">
-          <button type="button" class="nav-link ${t.id === currentSourceId ? "active" : ""}"
-            data-source-id="${esc(t.id)}" role="tab">${esc(t.label)}</button>
-        </li>`
-      ).join("")}
-    </ul>
+    ${sourceSelectHtml(familySources, currentSourceId)}
     <div class="alert alert-secondary py-2 px-3 small mb-3" role="status" id="inegiWatcherSourceHint">
       Fuente activa: <strong id="inegiWatcherSourceLabel">${esc(
         SOURCE_TABS.find((t) => t.id === currentSourceId)?.label || currentSourceId
@@ -506,12 +573,12 @@ function renderShell() {
                 <input class="form-control form-control-sm" id="iwSlug" name="slug" />
               </div>
               <div class="col-md-3" id="iwCreciYearsOlderWrap" hidden>
-                <label class="form-label mb-0" for="iwCreciYearsOlder" title="Años entre prev_prev y prev (CAGR creci_00_10)">Años prev_prev→prev</label>
-                <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm" id="iwCreciYearsOlder" name="period_years_prev_prev_to_prev" title="Solo Crecimiento. Default 10.3233 (2000→2010)" />
+                <label class="form-label mb-0" for="iwCreciYearsOlder" title="Años entre prev_prev y prev (CAGR creci_00_10 / creci_viv_pp_prev)">Años prev_prev→prev</label>
+                <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm" id="iwCreciYearsOlder" name="period_years_prev_prev_to_prev" title="Crecimiento / Participación vivh. Default 10.3233 (2000→2010)" />
               </div>
               <div class="col-md-3" id="iwCreciYearsNewerWrap" hidden>
-                <label class="form-label mb-0" for="iwCreciYearsNewer" title="Años entre prev y latest (CAGR creci_10_20)">Años prev→latest</label>
-                <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm" id="iwCreciYearsNewer" name="period_years_prev_to_latest" title="Solo Crecimiento. Default 9.7589 (2010→2020)" />
+                <label class="form-label mb-0" for="iwCreciYearsNewer" title="Años entre prev y latest (CAGR creci_10_20 / creci_viv_prev_latest)">Años prev→latest</label>
+                <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm" id="iwCreciYearsNewer" name="period_years_prev_to_latest" title="Crecimiento / Participación vivh. Default 9.7589 (2010→2020)" />
               </div>
               <div class="col-md-3">
                 <label class="form-label mb-0" for="iwTimeout">Tiempo de espera (seg)</label>
@@ -773,9 +840,12 @@ function syncSourceChrome() {
   const rnc = isRnc();
   const indPob = isIndicadorPoblacion();
   const indCreci = isIndicadorCrecimiento();
+  const indVivh = isIndicadorParticipacionVivh();
+  const indServ = isIndicadorServiciosVivh();
   const indEdad = isIndicadorEdadMediana();
   const indEsc = isIndicadorEscolaridad();
   const indAna = isIndicadorAnalfabetismo();
+  const indOcup = isIndicadorPoblacionOcupada();
   const indNac = isIndicadorNacimientos();
   const indDef = isIndicadorDefunciones();
   const indUm = isIndicadorUnidadesMedicas();
@@ -783,10 +853,11 @@ function syncSourceChrome() {
   const indDual = isIndicadorDualMold();
   const indMolde = isIndicadorMolde();
   const nat = isNacionalMerge();
+  const showCreciYears = indCreci || indVivh;
   const creciOlderWrap = document.getElementById("iwCreciYearsOlderWrap");
   const creciNewerWrap = document.getElementById("iwCreciYearsNewerWrap");
-  if (creciOlderWrap) creciOlderWrap.hidden = !indCreci;
-  if (creciNewerWrap) creciNewerWrap.hidden = !indCreci;
+  if (creciOlderWrap) creciOlderWrap.hidden = !showCreciYears;
+  if (creciNewerWrap) creciNewerWrap.hidden = !showCreciYears;
   const hint = document.getElementById("inegiWatcherSourceHintText");
   if (hint) {
     if (indUm) {
@@ -795,6 +866,8 @@ function syncSourceChrome() {
       hint.innerHTML = `Indicador <strong>Grado promedio de escolaridad</strong> (CPV): olfatea latest → Educación EUM hoja <strong>14</strong> col N (entidades) + ITER entidad (<code>NOM_LOC</code>=Total del Municipio, <code>GRAPROES</code>) → moldes <code>socio_escolaridad</code> + <code>__nacional</code> → Data Refresh dual + ficha/fuente.`;
     } else if (indAna) {
       hint.innerHTML = `Indicador <strong>Tasa de analfabetismo</strong> (CPV): latest → Educación entidad+EUM hoja <strong>04</strong> (Sexo/Grupos=<code>Total</code>; Analfabeta/Pob15+×100) + prev_latest alfabetismo estatal → moldes <code>socio_analfabetismo</code> + <code>__nacional</code> → Data Refresh dual + ficha/fuente.`;
+    } else if (indOcup) {
+      hint.innerHTML = `Indicador <strong>Población ocupada</strong> (CPV): olfatea latest → Características económicas entidad+EUM hoja <strong>04</strong> (Sexo=<code>Total</code>; col Ocupada; pivote escolaridad → <code>sin_escol</code>/<code>primaria</code>/<code>secund</code>/<code>med_sup</code>/<code>superior</code>/<code>no_esp</code>) → moldes <code>eco_poblacion_ocupada</code> + <code>__nacional</code> (<code>pea_ocup</code>) → Data Refresh dual + ficha/fuente.`;
     } else if (indNac) {
       hint.innerHTML = `Indicador <strong>Nacimientos</strong> (ENR): olfatea microdatos → latest año de datos + banner <em>Publicación reciente</em> → ZIP DBF nacional → agrega <code>Ent_resid</code>/<code>Mun_resid</code> → moldes <code>socio_nacimientos</code> + <code>__nacional</code> → Data Refresh dual + ficha.`;
     } else if (indDef) {
@@ -803,6 +876,10 @@ function syncSourceChrome() {
       hint.innerHTML = `Indicador <strong>Edad mediana</strong> (CPV): olfatea latest → descarga tabulado población (≥2020 <code>cpv{year}_b_{abbr}_01_poblacion.xlsx</code>) → hoja <strong>04</strong>, Municipio≠Total, col F → <code>molde_socio_edad_mediana.xlsx</code> → Data Refresh.`;
     } else if (indCreci) {
       hint.innerHTML = `Indicador <strong>Crecimiento</strong> (CPV): olfatea 3 censos → <strong>latest + prev + prev_prev</strong> → <code>dist_porc</code>, <code>creci_00_10</code>, <code>creci_10_20</code> (periodos editables) → <code>molde_socio_crecimiento.xlsx</code> → Data Refresh. Multi-estado: <code>{Abbr}</code> en CPV 2000 (p. ej. Gro).`;
+    } else if (indVivh) {
+      hint.innerHTML = `Indicador <strong>Participación vivh</strong> (CPV): olfatea 3 censos vivienda → <strong>latest + prev + prev_prev</strong> → <code>part_por_vivh</code>, <code>creci_viv_pp_prev</code>, <code>creci_viv_prev_latest</code> (periodos editables) → <code>molde_viv_participacion_vivh.xlsx</code> → Data Refresh. Multi-estado: <code>{Abbr}</code> en CPV 2000 (p. ej. Gro).`;
+    } else if (indServ) {
+      hint.innerHTML = `Indicador <strong>Servicios vivh</strong> (CPV): olfatea latest → descarga automática <strong>ITER</strong> entidad activa + nacional (<code>VPH_C_ELEC</code>/<code>VPH_AGUADV</code>/<code>VPH_DRENAJ</code> ÷ <code>VIVPARH_CV</code>; mismos % que OLAP Viviendas) → <code>molde_viv_servicios_vivh.xlsx</code> (mun + Nacional + Estatal) → Data Refresh. Sin upload.`;
     } else if (indPob) {
       hint.innerHTML = `Indicador <strong>Población</strong> (CPV): olfatea años de censo → descarga tabulados <strong>latest + prev</strong> → receta Excel (Municipio≠Total, Sexo/Edad=Total) → <code>molde_socio_poblacion.xlsx</code> (<code>pob_tot</code>=latest, <code>pob_tot_2010</code>=prev) → Data Refresh. Multi-estado: <code>{abbr}</code> (p. ej. gro).`;
     } else if (ageeml) {
@@ -856,9 +933,13 @@ function syncSourceChrome() {
             ? "Dry-run: lista años CPV y elige latest (censo) para Educación + ITER"
             : indAna
               ? "Dry-run: lista años CPV y elige latest+prev (Educación 04 + alfabetismo prev)"
+              : indOcup
+                ? "Dry-run: lista años CPV y elige latest (Características económicas entidad+EUM)"
+              : indServ
+                ? "Dry-run: lista años CPV y elige latest (ITER entidad + nacional)"
               : indEdad
                 ? "Dry-run: lista años CPV y elige latest (censo)"
-                : indCreci
+                : indCreci || indVivh
                   ? "Dry-run: lista años CPV y elige latest + prev + prev_prev (censos)"
                   : indPob
                     ? "Dry-run: lista años CPV y elige latest + prev (censos)"
@@ -885,9 +966,13 @@ function syncSourceChrome() {
             ? "Descargar Educación + ITER"
             : indAna
               ? "Descargar Educación + prev alfabetismo"
+              : indOcup
+                ? "Descargar Economía entidad+EUM"
+              : indServ
+                ? "Descargar ITER entidad+00"
               : indEdad
                 ? "Descargar CPV latest"
-                : indCreci
+                : indCreci || indVivh
                   ? "Descargar CPV triple"
                   : indPob
                     ? "Descargar CPV latest+prev"
@@ -912,23 +997,29 @@ function syncSourceChrome() {
             ? "Descarga Educación EUM (XLSX) + ITER entidad (ZIP CSV) del latest CPV a staging"
             : indAna
               ? "Descarga Educación entidad+EUM (hoja 04) + prev alfabetismo estatal a staging"
+              : indOcup
+                ? "Descarga Características económicas entidad activa + EUM (hoja 04) a staging"
+              : indServ
+                ? "Descarga ITER CSV entidad activa + ITER nacional (00); ~1.7 MB + ~36 MB, cacheable"
               : indEdad
                 ? "Descarga tabulado CPV latest (XLSX población) a staging; reusa si ya bajó Población/Crecimiento"
-                : indCreci
-                  ? "Descarga tabulados CPV latest+prev+prev_prev (XLSX/XLS) a staging"
-                  : indPob
-                    ? "Descarga tabulados CPV latest+prev (XLSX/XLS) a staging"
-                    : ageeml
-                      ? "Descarga localidades estatales vía GAIA wscatgeo → CSV UTF-8"
-                      : denue
-                        ? "Descarga denue_{cve_ent}_shp.zip (todas las actividades del estado)"
-                        : aps
-                          ? "Descarga ZIP nacional APS (~5 MB, 5 capas) por UPC de biblioteca"
-                          : rsu
-                            ? "Descarga ZIP nacional RSU (~3 MB, 4 capas) por UPC de biblioteca"
-                            : rnc
-                              ? "Descarga GPKG/ZIP nacional RNC (red_vial) a staging — archivo grande"
-                              : "Descarga el ZIP estatal a staging (progreso en vivo)";
+                : indVivh
+                  ? "Descarga tabulados CPV vivienda latest+prev+prev_prev (XLSX/XLS) a staging"
+                  : indCreci
+                    ? "Descarga tabulados CPV latest+prev+prev_prev (XLSX/XLS) a staging"
+                    : indPob
+                      ? "Descarga tabulados CPV latest+prev (XLSX/XLS) a staging"
+                      : ageeml
+                        ? "Descarga localidades estatales vía GAIA wscatgeo → CSV UTF-8"
+                        : denue
+                          ? "Descarga denue_{cve_ent}_shp.zip (todas las actividades del estado)"
+                          : aps
+                            ? "Descarga ZIP nacional APS (~5 MB, 5 capas) por UPC de biblioteca"
+                            : rsu
+                              ? "Descarga ZIP nacional RSU (~3 MB, 4 capas) por UPC de biblioteca"
+                              : rnc
+                                ? "Descarga GPKG/ZIP nacional RNC (red_vial) a staging — archivo grande"
+                                : "Descarga el ZIP estatal a staging (progreso en vivo)";
   }
   if (inv) {
     inv.hidden = ageeml || denue || nat || clues || rnc || indMolde;
@@ -940,53 +1031,63 @@ function syncSourceChrome() {
         ? "Armar moldes escolaridad"
         : indAna
           ? "Armar moldes analfabetismo"
+          : indOcup
+            ? "Armar moldes población ocupada"
           : indNac
             ? "Armar moldes nacimientos"
             : indDef
               ? "Armar moldes defunciones"
               : indEdad
                 ? "Armar molde edad mediana"
-                : indCreci
-                  ? "Armar molde crecimiento"
-                  : indPob
-                    ? "Armar molde población"
-                    : ageeml
-                      ? "Empaquetar c_loc_punto"
-                      : denue
-                        ? "Empaquetar c_denue"
-                        : aps
-                          ? "Empaquetar c_agua_sanea"
-                          : rsu
-                            ? "Empaquetar c_residuo_solido"
-                            : clues
-                              ? "Empaquetar c_clues"
-                              : rnc
-                                ? "Empaquetar c_rnc"
-                                : "Empaquetar bandeja";
+                : indVivh
+                  ? "Armar molde participación vivh"
+                  : indServ
+                    ? "Armar molde servicios vivh"
+                  : indCreci
+                    ? "Armar molde crecimiento"
+                    : indPob
+                      ? "Armar molde población"
+                      : ageeml
+                        ? "Empaquetar c_loc_punto"
+                        : denue
+                          ? "Empaquetar c_denue"
+                          : aps
+                            ? "Empaquetar c_agua_sanea"
+                            : rsu
+                              ? "Empaquetar c_residuo_solido"
+                              : clues
+                                ? "Empaquetar c_clues"
+                                : rnc
+                                  ? "Empaquetar c_rnc"
+                                  : "Empaquetar bandeja";
     pkg.title = indUm
       ? "XLSX CLUES → conteo INS ADM → molde_socio_unidades_medicas.xlsx"
       : indEsc
         ? "Educación hoja 14 + ITER GRAPROES → molde_socio_escolaridad.xlsx + __nacional"
         : indAna
           ? "Educación 04 + prev alfabetismo → molde_socio_analfabetismo.xlsx + __nacional"
+          : indOcup
+            ? "Economía 04 entidad+EUM → molde_eco_poblacion_ocupada.xlsx + __nacional"
           : indNac
             ? "DBF ENR → molde_socio_nacimientos.xlsx + __nacional (descargables)"
             : indDef
               ? "DBF EDR → molde_socio_defunciones.xlsx + __nacional (descargables)"
               : indEdad
                 ? "CPV latest hoja 04 → molde_socio_edad_mediana.xlsx (descargable)"
-                : indCreci
-                  ? "CPV triple → molde_socio_crecimiento.xlsx (descargable)"
-                  : indPob
-                    ? "CPV latest+prev → molde_socio_poblacion.xlsx (descargable)"
-                    : ageeml
-                      ? "CSV/DBF → SHP puntos → packages/ageeml-…/c_loc_punto.zip"
-                      : denue
-                        ? "SHP estatal → packages/denue-…/c_denue.zip"
-                      : aps
-                        ? "Merge 5 SHP + tipo + filtro cve_ent → packages/aps-…/c_agua_sanea.zip"
-                        : rsu
-                          ? "Merge 4 SHP + tipo + filtro cve_ent → packages/rsu-…/c_residuo_solido.zip"
+                : indVivh
+                  ? "CPV vivienda triple → molde_viv_participacion_vivh.xlsx (descargable)"
+                  : indCreci
+                    ? "CPV triple → molde_socio_crecimiento.xlsx (descargable)"
+                    : indPob
+                      ? "CPV latest+prev → molde_socio_poblacion.xlsx (descargable)"
+                      : ageeml
+                        ? "CSV/DBF → SHP puntos → packages/ageeml-…/c_loc_punto.zip"
+                        : denue
+                          ? "SHP estatal → packages/denue-…/c_denue.zip"
+                        : aps
+                          ? "Merge 5 SHP + tipo + filtro cve_ent → packages/aps-…/c_agua_sanea.zip"
+                          : rsu
+                            ? "Merge 4 SHP + tipo + filtro cve_ent → packages/rsu-…/c_residuo_solido.zip"
                           : clues
                             ? "XLSX → filtro entidad/BAJA → packages/clues-…/c_clues.zip"
                             : rnc
@@ -998,24 +1099,24 @@ function syncSourceChrome() {
     const input = document.getElementById("inegiWatcherUploadInput");
     if (input) {
       input.accept = clues
-        ? ".xlsx,.XLSX,.xls,.XLS"
-        : rnc
-          ? ".gpkg,.GPKG,.zip,.ZIP"
-          : denue || nat
-            ? ".zip,.ZIP"
-            : ".csv,.dbf,.CSV,.DBF";
+          ? ".xlsx,.XLSX,.xls,.XLS"
+          : rnc
+            ? ".gpkg,.GPKG,.zip,.ZIP"
+            : denue || nat
+              ? ".zip,.ZIP"
+              : ".csv,.dbf,.CSV,.DBF";
     }
     up.title = denue
-      ? "Subir ZIP SHP DENUE estatal (fallback Descarga masiva)"
-      : aps
-        ? "Subir ZIP SHP APS nacional (fallback ficha biblioteca)"
-        : rsu
-          ? "Subir ZIP SHP RSU nacional (fallback ficha biblioteca)"
-          : clues
-            ? "Subir XLSX CLUES (fallback ficha DGIS)"
-            : rnc
-              ? "Subir GPKG o ZIP RNC nacional (capa red_vial)"
-              : "Subir CSV UTF-8 o DBF AGEEML a staging";
+        ? "Subir ZIP SHP DENUE estatal (fallback Descarga masiva)"
+        : aps
+          ? "Subir ZIP SHP APS nacional (fallback ficha biblioteca)"
+          : rsu
+            ? "Subir ZIP SHP RSU nacional (fallback ficha biblioteca)"
+            : clues
+              ? "Subir XLSX CLUES (fallback ficha DGIS)"
+              : rnc
+                ? "Subir GPKG o ZIP RNC nacional (capa red_vial)"
+                : "Subir CSV UTF-8 o DBF AGEEML a staging";
   }
   const colId = document.getElementById("inegiWatcherItemsColId");
   if (colId) {
@@ -1054,6 +1155,8 @@ function syncSourceChrome() {
       ? "Molde nacional: ent / nom_ent / graproes (01–32 + Nacional)"
       : indAna
         ? "Molde nacional: ent / tasa_an2010 / tasa_an2020 (01–32 + Nacional)"
+        : indOcup
+          ? "Molde nacional: ent / nom_ent / pea_ocup (01–32 + Nacional)"
         : indDef
           ? "Molde nacional: ent / defu / por_def_ent (01–32)"
           : "Molde nacional: ent / naci / por_naci_ent (01–32)";
@@ -1374,10 +1477,12 @@ function renderDownload(data, actionResult) {
       const fileRows = (Array.isArray(files) ? files : [])
         .map((f) => {
           const y = f?.year != null ? String(f.year) : "—";
+          const role = f?.role ? ` · ${String(f.role)}` : "";
+          const cve = f?.cve_ent != null ? ` · ent ${String(f.cve_ent).padStart(2, "0")}` : "";
           const p = f?.path || "";
           const b = f?.bytes != null ? formatBytesUi(f.bytes) : "";
           const u = f?.url || "";
-          return `<li><code>CPV ${esc(y)}</code>${b ? ` · ${esc(b)}` : ""}${
+          return `<li><code>CPV ${esc(y)}${esc(role)}${esc(cve)}</code>${b ? ` · ${esc(b)}` : ""}${
             p ? ` · <span class="text-break">${esc(p)}</span>` : ""
           }${
             u
@@ -1390,33 +1495,50 @@ function renderDownload(data, actionResult) {
         ? "socio_escolaridad (+ nacional)"
         : isIndicadorAnalfabetismo()
           ? "socio_analfabetismo (+ nacional)"
+          : isIndicadorPoblacionOcupada()
+            ? "eco_poblacion_ocupada (+ nacional)"
           : isIndicadorEdadMediana()
             ? "socio_edad_mediana"
-            : isIndicadorCrecimiento()
-              ? "socio_crecimiento"
-              : isIndicadorNacimientos()
-                ? "socio_nacimientos (+ nacional)"
-                : isIndicadorDefunciones()
-                  ? "socio_defunciones (+ nacional)"
-                  : isIndicadorUnidadesMedicas()
-                    ? "socio_unidades_medicas"
-                    : "socio_poblacion";
-      const moldYears = isIndicadorEscolaridad() || isIndicadorEdadMediana()
+            : isIndicadorParticipacionVivh()
+              ? "viv_participacion_vivh"
+              : isIndicadorServiciosVivh()
+                ? "viv_servicios_vivh"
+              : isIndicadorCrecimiento()
+                ? "socio_crecimiento"
+                : isIndicadorNacimientos()
+                  ? "socio_nacimientos (+ nacional)"
+                  : isIndicadorDefunciones()
+                    ? "socio_defunciones (+ nacional)"
+                    : isIndicadorUnidadesMedicas()
+                      ? "socio_unidades_medicas"
+                      : "socio_poblacion";
+      const moldYears =
+        isIndicadorEscolaridad() ||
+        isIndicadorAnalfabetismo() ||
+        isIndicadorPoblacionOcupada() ||
+        isIndicadorEdadMediana() ||
+        isIndicadorServiciosVivh()
         ? "latest"
-        : isIndicadorCrecimiento()
+        : isIndicadorCrecimiento() || isIndicadorParticipacionVivh()
           ? "latest+prev+prev_prev"
           : "latest+prev";
       const dlHint = isIndicadorEscolaridad()
         ? "Descargar Educación + ITER"
         : isIndicadorAnalfabetismo()
           ? "Descargar Educación + prev alfabetismo"
+          : isIndicadorPoblacionOcupada()
+            ? "Descargar Economía entidad+EUM"
+          : isIndicadorServiciosVivh()
+            ? "Descargar ITER entidad+00"
           : isIndicadorEdadMediana()
             ? "Descargar CPV latest"
-            : isIndicadorCrecimiento()
+            : isIndicadorCrecimiento() || isIndicadorParticipacionVivh()
               ? "Descargar CPV triple"
               : "Descargar CPV latest+prev";
       detailHtml = `
-        <div class="mt-2">Destino: molde <code>${moldTpl}</code> · ${moldYears} CPV</div>
+        <div class="mt-2">Destino: molde <code>${moldTpl}</code> · ${moldYears} CPV${
+          isIndicadorServiciosVivh() ? " · ITER entidad+nacional" : ""
+        }</div>
         ${
           fileRows
             ? `<ul class="mb-0 ps-3 small">${fileRows}</ul>`
@@ -2019,11 +2141,15 @@ function packageXlsxActionsHtml(packageId) {
         ? "molde_socio_escolaridad"
         : isIndicadorAnalfabetismo()
           ? "molde_socio_analfabetismo"
+          : isIndicadorPoblacionOcupada()
+            ? "molde_eco_poblacion_ocupada"
           : null;
   const munMetric = isIndicadorEscolaridad()
     ? "graproes"
     : isIndicadorAnalfabetismo()
       ? "tasa_an_red"
+      : isIndicadorPoblacionOcupada()
+        ? "ocupada"
       : isIndicadorDefunciones()
         ? "por_def_mun"
         : "por_naci_mun";
@@ -2031,6 +2157,8 @@ function packageXlsxActionsHtml(packageId) {
     ? "ent / graproes"
     : isIndicadorAnalfabetismo()
       ? "ent / tasa_an2010 / tasa_an2020"
+      : isIndicadorPoblacionOcupada()
+        ? "ent / pea_ocup"
       : isIndicadorDefunciones()
         ? "ent / defu / por_def_ent"
         : "ent / naci / por_naci_ent";
@@ -2038,9 +2166,13 @@ function packageXlsxActionsHtml(packageId) {
     ? `${moldStem}.xlsx`
     : isIndicadorEdadMediana()
       ? "molde_socio_edad_mediana.xlsx"
-      : isIndicadorCrecimiento()
-        ? "molde_socio_crecimiento.xlsx"
-        : "molde_socio_poblacion.xlsx";
+      : isIndicadorParticipacionVivh()
+        ? "molde_viv_participacion_vivh.xlsx"
+        : isIndicadorServiciosVivh()
+          ? "molde_viv_servicios_vivh.xlsx"
+        : isIndicadorCrecimiento()
+          ? "molde_socio_crecimiento.xlsx"
+          : "molde_socio_poblacion.xlsx";
   const dualVital = indDual
     ? `
       <button type="button" class="btn btn-sm btn-outline-dark" data-iw-xlsx-pkg="${esc(pid)}" data-iw-mold="municipal" title="Descargar molde municipal (cve_mun / ${munMetric})">
@@ -2155,6 +2287,10 @@ async function downloadPackageXlsx({
           ? moldScope === "nacional"
             ? "molde_socio_analfabetismo__nacional.xlsx"
             : "molde_socio_analfabetismo.xlsx"
+          : isIndicadorPoblacionOcupada()
+            ? moldScope === "nacional"
+              ? "molde_eco_poblacion_ocupada__nacional.xlsx"
+              : "molde_eco_poblacion_ocupada.xlsx"
           : packageId
             ? `${packageId}${moldScope === "nacional" ? "__nacional" : ""}.xlsx`
             : undefined;
@@ -2270,6 +2406,8 @@ function renderPackageResult(data) {
               ? "Data Refresh dual: molde municipal + molde nacional (graproes)."
               : isIndicadorAnalfabetismo()
                 ? "Data Refresh dual: molde municipal + molde nacional (tasas analfabetismo)."
+                : isIndicadorPoblacionOcupada()
+                  ? "Data Refresh dual: molde municipal (ocupada×escolaridad) + nacional (pea_ocup)."
                 : isIndicadorMolde()
                   ? "Data Refresh indicadores: prepare + apply del molde."
                   : "Prepare → apply por capa → bootstrap Martin (vistas/índices)."
@@ -2446,6 +2584,10 @@ async function runFullPipelineUi() {
         ? "¿Correr TODO el pipe de Analfabetismo?\n\n" +
             "dry-run CPV → Educación entidad+EUM (04) + prev alfabetismo → moldes socio_analfabetismo (+ nacional) → Data Refresh dual.\n" +
             "Escribe en indicadores (AMIGO)."
+        : isIndicadorPoblacionOcupada()
+          ? "¿Correr TODO el pipe de Población ocupada?\n\n" +
+              "dry-run CPV → Características económicas entidad+EUM (hoja 04) → moldes eco_poblacion_ocupada (+ nacional) → Data Refresh dual.\n" +
+              "Escribe en indicadores (AMIGO)."
         : isIndicadorEdadMediana()
           ? "¿Correr TODO el pipe de Edad mediana?\n\n" +
               "dry-run CPV → descargar latest → armar molde_socio_edad_mediana (hoja 04) → Data Refresh.\n" +
@@ -2453,6 +2595,14 @@ async function runFullPipelineUi() {
           : isIndicadorCrecimiento()
             ? "¿Correr TODO el pipe de Crecimiento?\n\n" +
                 "dry-run CPV → descargar latest+prev+prev_prev → armar molde_socio_crecimiento → Data Refresh.\n" +
+                "Escribe en indicadores (AMIGO)."
+          : isIndicadorParticipacionVivh()
+            ? "¿Correr TODO el pipe de Participación vivh?\n\n" +
+                "dry-run CPV vivienda → descargar latest+prev+prev_prev → armar molde_viv_participacion_vivh → Data Refresh.\n" +
+                "Escribe en indicadores (AMIGO)."
+          : isIndicadorServiciosVivh()
+            ? "¿Correr TODO el pipe de Servicios vivh?\n\n" +
+                "dry-run CPV → descargar ITER entidad+00 → armar molde_viv_servicios_vivh → Data Refresh.\n" +
                 "Escribe en indicadores (AMIGO)."
           : isIndicadorPoblacion()
             ? "¿Correr TODO el pipe de Población?\n\n" +
@@ -3062,8 +3212,11 @@ async function saveProfile(ev) {
       if (isIndicadorDefunciones()) return v || "edr_microdatos";
       if (isIndicadorEscolaridad()) return v || "cpv_escolaridad";
       if (isIndicadorAnalfabetismo()) return v || "cpv_analfabetismo";
+      if (isIndicadorPoblacionOcupada()) return v || "cpv_poblacion_ocupada";
       if (isIndicadorEdadMediana()) return v || "cpv_years_latest";
-      if (isIndicadorCrecimiento()) return v || "cpv_years_triple";
+      if (isIndicadorCrecimiento() || isIndicadorParticipacionVivh())
+        return v || "cpv_years_triple";
+      if (isIndicadorServiciosVivh()) return v || "cpv_iter_servicios";
       if (isIndicadorPoblacion()) return v || "cpv_years";
       return v || "api";
     })(),
@@ -3132,32 +3285,31 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
   if (!mountEl) return;
   mountEl.innerHTML = renderShell();
   staleCheck(mountToken);
+  function onSourcePicked(sid) {
+    const next = sid || "marco_geoestadistico";
+    if (next === currentSourceId) return;
+    currentSourceId = next;
+    currentFamilyId = familyOfSource(next);
+    panelSeq += 1;
+    const lab = document.getElementById("inegiWatcherSourceLabel");
+    if (lab) {
+      lab.textContent = SOURCE_TABS.find((t) => t.id === next)?.label || next;
+    }
+    syncSourceChrome();
+    stopDownloadPoll();
+    stopDeliverPoll();
+    stopPackagePoll();
+    stopPipelinePoll();
+    lastDownloadArtifact = null;
+    lastDeliverSummary = null;
+    deliverModalShownFor = null;
+    void refreshPanel();
+  }
+
   function bindSourceTabs() {
-    document.querySelectorAll("#inegiWatcherSourceTabs [data-source-id]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const sid = btn.getAttribute("data-source-id") || "marco_geoestadistico";
-        if (sid === currentSourceId) return;
-        currentSourceId = sid;
-        currentFamilyId = familyOfSource(sid);
-        panelSeq += 1; // invalida status/dry-run en vuelo de la fuente anterior
-        document.querySelectorAll("#inegiWatcherSourceTabs .nav-link").forEach((el) => {
-          el.classList.toggle("active", el.getAttribute("data-source-id") === sid);
-        });
-        const lab = document.getElementById("inegiWatcherSourceLabel");
-        if (lab) {
-          lab.textContent = SOURCE_TABS.find((t) => t.id === sid)?.label || sid;
-        }
-        syncSourceChrome();
-        stopDownloadPoll();
-        stopDeliverPoll();
-        stopPackagePoll();
-        stopPipelinePoll();
-        lastDownloadArtifact = null;
-        lastDeliverSummary = null;
-        deliverModalShownFor = null;
-        void refreshPanel();
-      });
-    });
+    const sel = document.getElementById("inegiWatcherSourceSelect");
+    if (!sel) return;
+    sel.onchange = () => onSourcePicked(sel.value);
   }
 
   function renderSourceTabsOnly() {
@@ -3167,15 +3319,10 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
     if (!familySources.some((t) => t.id === currentSourceId)) {
       currentSourceId = familySources[0]?.id || currentSourceId;
     }
-    host.innerHTML = familySources
-      .map(
-        (t) => `
-        <li class="nav-item" role="presentation">
-          <button type="button" class="nav-link ${t.id === currentSourceId ? "active" : ""}"
-            data-source-id="${esc(t.id)}" role="tab">${esc(t.label)}</button>
-        </li>`,
-      )
-      .join("");
+    const wrap = document.createElement("div");
+    wrap.innerHTML = sourceSelectHtml(familySources, currentSourceId).trim();
+    const next = wrap.firstElementChild;
+    if (next) host.replaceWith(next);
     bindSourceTabs();
     const lab = document.getElementById("inegiWatcherSourceLabel");
     if (lab) {
@@ -3262,6 +3409,20 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
         await refreshPanel();
         return;
       }
+      if (isIndicadorPoblacionOcupada()) {
+        if (
+          !window.confirm(
+            "¿Descargar Características económicas entidad+EUM (hoja 04) a staging?\n" +
+              "Origen: portal INEGI CPV (tabulados Características económicas).\n" +
+              "Luego arme moldes eco_poblacion_ocupada (+ nacional) y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
       if (isIndicadorEdadMediana()) {
         if (
           !window.confirm(
@@ -3282,6 +3443,35 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
             "¿Descargar tabulados CPV latest+prev+prev_prev a staging?\n" +
               "Origen: portal INEGI (XLSX 2020 + XLS 2010 + XLSX 2000 estatal).\n" +
               "Luego arme el molde socio_crecimiento y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isIndicadorParticipacionVivh()) {
+        if (
+          !window.confirm(
+            "¿Descargar tabulados CPV vivienda latest+prev+prev_prev a staging?\n" +
+              "Origen: portal INEGI (XLSX/XLS vivienda 2020/2010/2000).\n" +
+              "Luego arme el molde viv_participacion_vivh y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isIndicadorServiciosVivh()) {
+        if (
+          !window.confirm(
+            "¿Descargar ITER entidad activa + ITER nacional (00) a staging?\n" +
+              "Origen: datos abiertos CPV (VPH_C_ELEC / VPH_AGUADV / VPH_DRENAJ ÷ VIVPARH_CV).\n" +
+              "Luego arme el molde viv_servicios_vivh y aplique en Data Refresh.\n" +
+              "Nota: el ZIP nacional pesa ~36 MB (se cachea en staging)."
           )
         ) {
           return;
@@ -3460,7 +3650,7 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
       if (!file) return;
       const fd = new FormData();
       fd.append("file", file, file.name);
-      const endpoint = isDenue()
+      let endpoint = isDenue()
         ? "/api/admin/inegi-watcher/denue/upload"
         : isAps()
           ? "/api/admin/inegi-watcher/aps/upload"
@@ -3471,6 +3661,22 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
               : isRnc()
                 ? "/api/admin/inegi-watcher/rnc/upload"
                 : "/api/admin/inegi-watcher/ageeml/upload";
+      if (isIndicadorServiciosVivh()) {
+        const svc = String(
+          window.prompt(
+            "¿Qué servicio es este archivo?\nenergia | agua | drenaje",
+            "energia",
+          ) || "",
+        )
+          .trim()
+          .toLowerCase();
+        if (!["energia", "agua", "drenaje"].includes(svc)) {
+          input.value = "";
+          window.alert("Servicio inválido. Use energia, agua o drenaje.");
+          return;
+        }
+        endpoint = `/api/admin/inegi-watcher/servicios-vivh/upload?service=${encodeURIComponent(svc)}`;
+      }
       const res = await iwFetch(endpoint, {
         method: "POST",
         body: fd,
@@ -3480,7 +3686,9 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
         window.alert(
           fetchErrMsg(
             res,
-            isDenue()
+            isIndicadorServiciosVivh()
+              ? "No se pudo subir el CSV de servicios vivh"
+              : isDenue()
               ? "No se pudo subir el ZIP DENUE"
               : isAps()
                 ? "No se pudo subir el ZIP APS"
