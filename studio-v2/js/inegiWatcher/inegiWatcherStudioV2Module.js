@@ -48,6 +48,13 @@ const SOURCE_TABS = [
   { id: "indicadores_servicios_vivh", label: "Servicios vivh (CPV)", family: "indicadores", group: "Vivienda" },
   // Economía
   { id: "indicadores_poblacion_ocupada", label: "Población ocupada (CPV)", family: "indicadores", group: "Economía" },
+  { id: "indicadores_caracteristicas_economicas", label: "Características económicas (CE)", family: "indicadores", group: "Economía" },
+  { id: "indicadores_unidades_economicas", label: "Unidades económicas (DENUE)", family: "indicadores", group: "Economía" },
+  { id: "indicadores_superficie_agricultura", label: "Superficie con agricultura (AMCA)", family: "indicadores", group: "Economía" },
+  // Gobierno
+  { id: "indicadores_inversion_publica", label: "Inversión pública (24.10)", family: "indicadores", group: "Gobierno" },
+  { id: "indicadores_instituciones_admin", label: "Instituciones administración pública (CNGMD)", family: "indicadores", group: "Gobierno" },
+  { id: "indicadores_habitantes_por_policia", label: "Habitantes por policía (CNGMD)", family: "indicadores", group: "Gobierno" },
 ];
 
 function sourceSelectHtml(familySources, selectedId) {
@@ -88,6 +95,71 @@ let currentFamilyId = "visor";
 let currentSourceId = "marco_geoestadistico";
 /** Invalida respuestas async al cambiar de fuente (evita pintar Marco sobre Escolaridad, etc.). */
 let panelSeq = 0;
+
+/** Preferencia Studio: tras deliver DENUE, ofrecer pipe del indicador UE. */
+const LS_DENUE_UE_FOLLOWUP = "grosig.iw.denueFollowUpUe";
+/** Evita re-ofrecer el follow-up en cada poll del mismo deliver. */
+let denueUeFollowUpShownFor = null;
+
+function getDenueUeFollowUpPref() {
+  try {
+    return localStorage.getItem(LS_DENUE_UE_FOLLOWUP) === "no" ? "no" : "yes";
+  } catch (_) {
+    return "yes";
+  }
+}
+
+function setDenueUeFollowUpPref(value) {
+  try {
+    localStorage.setItem(LS_DENUE_UE_FOLLOWUP, value === "no" ? "no" : "yes");
+  } catch (_) {
+    /* ignore */
+  }
+}
+
+/**
+ * Cambia familia+fuente en UI (Visor ↔ Indicadores) y refresca panel.
+ * @param {string} sid
+ * @param {{ refresh?: boolean }} [opts]
+ */
+function navigateWatcherSource(sid, opts = {}) {
+  const next = String(sid || "").trim();
+  if (!next || next === currentSourceId) return;
+  const fam = familyOfSource(next);
+  currentFamilyId = fam;
+  currentSourceId = next;
+  panelSeq += 1;
+  document.querySelectorAll("#inegiWatcherFamilyTabs .nav-link").forEach((el) => {
+    el.classList.toggle("active", el.getAttribute("data-family-id") === fam);
+  });
+  const host = document.getElementById("inegiWatcherSourceTabs");
+  if (host) {
+    const familySources = sourcesForFamily(fam);
+    const wrap = document.createElement("div");
+    wrap.innerHTML = sourceSelectHtml(familySources, next).trim();
+    const node = wrap.firstElementChild;
+    if (node) {
+      host.replaceWith(node);
+      document.getElementById("inegiWatcherSourceSelect")?.addEventListener("change", (ev) => {
+        navigateWatcherSource(ev.target?.value);
+      });
+    }
+  }
+  const lab = document.getElementById("inegiWatcherSourceLabel");
+  if (lab) {
+    lab.textContent = SOURCE_TABS.find((t) => t.id === next)?.label || next;
+  }
+  syncSourceChrome();
+  stopDownloadPoll();
+  stopDeliverPoll();
+  stopPackagePoll();
+  stopPipelinePoll();
+  lastDownloadArtifact = null;
+  lastDeliverSummary = null;
+  deliverModalShownFor = null;
+  denueUeFollowUpShownFor = null;
+  if (opts.refresh !== false) void refreshPanel();
+}
 
 function sourcesForFamily(familyId) {
   return SOURCE_TABS.filter((t) => t.family === (familyId || "visor"));
@@ -153,6 +225,30 @@ function isIndicadorPoblacionOcupada() {
   return currentSourceId === "indicadores_poblacion_ocupada";
 }
 
+function isIndicadorCaracteristicasEconomicas() {
+  return currentSourceId === "indicadores_caracteristicas_economicas";
+}
+
+function isIndicadorUnidadesEconomicas() {
+  return currentSourceId === "indicadores_unidades_economicas";
+}
+
+function isIndicadorSuperficieAgricultura() {
+  return currentSourceId === "indicadores_superficie_agricultura";
+}
+
+function isIndicadorInversionPublica() {
+  return currentSourceId === "indicadores_inversion_publica";
+}
+
+function isIndicadorInstitucionesAdmin() {
+  return currentSourceId === "indicadores_instituciones_admin";
+}
+
+function isIndicadorHabitantesPorPolicia() {
+  return currentSourceId === "indicadores_habitantes_por_policia";
+}
+
 function isIndicadorNacimientos() {
   return currentSourceId === "indicadores_nacimientos";
 }
@@ -191,6 +287,12 @@ function isIndicadorMolde() {
     isIndicadorEscolaridad() ||
     isIndicadorAnalfabetismo() ||
     isIndicadorPoblacionOcupada() ||
+    isIndicadorCaracteristicasEconomicas() ||
+    isIndicadorUnidadesEconomicas() ||
+    isIndicadorSuperficieAgricultura() ||
+    isIndicadorInversionPublica() ||
+    isIndicadorInstitucionesAdmin() ||
+    isIndicadorHabitantesPorPolicia() ||
     isIndicadorNacimientos() ||
     isIndicadorDefunciones() ||
     isIndicadorUnidadesMedicas()
@@ -348,6 +450,47 @@ function sourceHintText() {
       "CPV población ocupada: latest → Características económicas entidad+EUM hoja <code>04</code> " +
       "(Sexo=Total; col Ocupada; pivote escolaridad) → moldes " +
       "<code>eco_poblacion_ocupada</code> + <code>__nacional</code> (<code>pea_ocup</code>) → Data Refresh dual."
+    );
+  }
+  if (isIndicadorCaracteristicasEconomicas()) {
+    return (
+      "CE datos abiertos: latest quinquenal → ZIP entidad + nacional → " +
+      "<code>CODIGO=TOTAL DE SECTOR</code> + <code>ID_ESTRATO</code> vacío → " +
+      "<code>UE</code>/<code>H001A</code>/<code>A111A</code> → " +
+      "<code>molde_eco_caracteristicas_economicas.xlsx</code> (mun + Nacional + Estatal) → Data Refresh."
+    );
+  }
+  if (isIndicadorUnidadesEconomicas()) {
+    return (
+      "DENUE → indicador: reusa edición/ZIP del watcher espacial DENUE (o cuenta <code>geo.c_denue</code>) → " +
+      "<code>molde_eco_unidades_economicas.xlsx</code> (<code>ue_den</code>; Estatal=suma) → Data Refresh + ficha."
+    );
+  }
+  if (isIndicadorSuperficieAgricultura()) {
+    return (
+      "AMCA cuadro 07 → <code>molde_eco_superficie_agricultura.xlsx</code> " +
+      "(<code>sup_cieloabtot</code> / sembrada total·temporal·riego; entidad activa) → Data Refresh + ficha."
+    );
+  }
+  if (isIndicadorInversionPublica()) {
+    return (
+      "México en Cifras · De integración · latest → cuadro <code>24.10</code> de la entidad activa → " +
+      "nombres a <code>cve_mun</code> CORE → <code>molde_gov_inversion_publica.xlsx</code> " +
+      "(municipios + Estatal; Nacional vacío) → Data Refresh + ficha."
+    );
+  }
+  if (isIndicadorInstitucionesAdmin()) {
+    return (
+      "CNGMD · todos los años → latest «Estructura organizacional y recursos» → " +
+      "hoja 1 (instituciones) + hoja 4 (personal) de la entidad activa → " +
+      "<code>molde_gov_instituciones_admin_publica.xlsx</code> (municipios + Nacional + Estatal)."
+    );
+  }
+  if (isIndicadorHabitantesPorPolicia()) {
+    return (
+      "CNGMD datos abiertos · Seguridad pública · Recursos humanos → suma <code>sexostt</code> " +
+      "+ población del censo latest → <code>molde_gov_habitantes_por_policia.xlsx</code> " +
+      "(<code>pob_tot</code> / <code>pol_prev</code> / <code>habxpol</code>)."
     );
   }
   if (isIndicadorEdadMediana()) {
@@ -534,6 +677,9 @@ function renderShell() {
                   <option value="ageeml">ageeml</option>
                   <option value="denue">denue</option>
                   <option value="clues">clues</option>
+                  <option value="mec_integracion_24_10">mec_integracion_24_10</option>
+                  <option value="cngmd_est_org_rec">cngmd_est_org_rec</option>
+                  <option value="cngmd_rec_huma_sp">cngmd_rec_huma_sp</option>
                 </select>
               </div>
               <div class="col-md-8">
@@ -688,7 +834,7 @@ function renderShell() {
                 <thead>
                   <tr>
                     <th id="inegiWatcherItemsColId">UPC</th>
-                    <th>Edición</th>
+                    <th id="inegiWatcherItemsColEdition">Edición</th>
                     <th>Título</th>
                     <th>Latest</th>
                   </tr>
@@ -846,6 +992,12 @@ function syncSourceChrome() {
   const indEsc = isIndicadorEscolaridad();
   const indAna = isIndicadorAnalfabetismo();
   const indOcup = isIndicadorPoblacionOcupada();
+  const indCeco = isIndicadorCaracteristicasEconomicas();
+  const indUe = isIndicadorUnidadesEconomicas();
+  const indAmca = isIndicadorSuperficieAgricultura();
+  const indInv = isIndicadorInversionPublica();
+  const indInst = isIndicadorInstitucionesAdmin();
+  const indHab = isIndicadorHabitantesPorPolicia();
   const indNac = isIndicadorNacimientos();
   const indDef = isIndicadorDefunciones();
   const indUm = isIndicadorUnidadesMedicas();
@@ -868,6 +1020,18 @@ function syncSourceChrome() {
       hint.innerHTML = `Indicador <strong>Tasa de analfabetismo</strong> (CPV): latest → Educación entidad+EUM hoja <strong>04</strong> (Sexo/Grupos=<code>Total</code>; Analfabeta/Pob15+×100) + prev_latest alfabetismo estatal → moldes <code>socio_analfabetismo</code> + <code>__nacional</code> → Data Refresh dual + ficha/fuente.`;
     } else if (indOcup) {
       hint.innerHTML = `Indicador <strong>Población ocupada</strong> (CPV): olfatea latest → Características económicas entidad+EUM hoja <strong>04</strong> (Sexo=<code>Total</code>; col Ocupada; pivote escolaridad → <code>sin_escol</code>/<code>primaria</code>/<code>secund</code>/<code>med_sup</code>/<code>superior</code>/<code>no_esp</code>) → moldes <code>eco_poblacion_ocupada</code> + <code>__nacional</code> (<code>pea_ocup</code>) → Data Refresh dual + ficha/fuente.`;
+    } else if (indCeco) {
+      hint.innerHTML = `Indicador <strong>Características económicas</strong> (CE): olfatea latest quinquenal → ZIP datos abiertos entidad + nacional → <code>CODIGO=TOTAL DE SECTOR</code> + <code>ID_ESTRATO</code> vacío → <code>UE</code>/<code>H001A</code>/<code>A111A</code> → <code>molde_eco_caracteristicas_economicas.xlsx</code> (mun + Nacional + Estatal) → Data Refresh + ficha/fuente.`;
+    } else if (indUe) {
+      hint.innerHTML = `Indicador <strong>Unidades económicas</strong> (DENUE): olfatea misma edición que el watcher espacial → reusa ZIP <code>denue_{cve}_shp.zip</code> (o cuenta <code>geo.c_denue</code>) → <code>molde_eco_unidades_economicas.xlsx</code> (<code>ue_den</code>; Estatal=suma; Nacional vacío) → Data Refresh + ficha/fuente. No actualiza la capa <code>c_denue</code>.`;
+    } else if (indAmca) {
+      hint.innerHTML = `Indicador <strong>Superficie con agricultura</strong> (AMCA): descarga <code>amca_{ed}_07.xlsx</code> → filtra entidad activa → <code>molde_eco_superficie_agricultura.xlsx</code> (<code>sup_cieloabtot</code> / sembrada total·temporal·riego; Nacional/Estatal) → Data Refresh + ficha.`;
+    } else if (indInv) {
+      hint.innerHTML = `Indicador <strong>Inversión pública</strong>: México en Cifras, entidad activa, De integración, año latest, cuadro <code>24.10</code> (Gobierno / Finanzas públicas). Nombres de municipio → clave CORE. Molde <code>gov_inversion_publica</code> (municipios + Estatal; Nacional vacío). Si la entidad no desglosa, los municipios quedan en 0 y el monto va en Estatal.`;
+    } else if (indInst) {
+      hint.innerHTML = `Indicador <strong>Instituciones administración pública</strong>: CNGMD, olfatea todos los años y toma el latest. Tabulado <em>Estructura organizacional y recursos</em>. Hoja <code>1</code>: total / centralizada / paraestatal. Hoja <code>4</code>: personal. Nacional = <code>CVE_GEO 00000</code>. Estatal = <code>CVE_MUN 000</code> de la entidad activa.`;
+    } else if (indHab) {
+      hint.innerHTML = `Indicador <strong>Habitantes por policía</strong>: CNGMD, olfatea todos los años y toma el latest. Datos abiertos, Seguridad pública, <em>Recursos humanos</em> (<code>m3s1p22</code>). Suma <code>sexostt</code> = policías preventivos. Población = censo latest del watcher de población. <code>habxpol</code> = población / policías, sin decimales. Si no hay policías, el valor es la población.`;
     } else if (indNac) {
       hint.innerHTML = `Indicador <strong>Nacimientos</strong> (ENR): olfatea microdatos → latest año de datos + banner <em>Publicación reciente</em> → ZIP DBF nacional → agrega <code>Ent_resid</code>/<code>Mun_resid</code> → moldes <code>socio_nacimientos</code> + <code>__nacional</code> → Data Refresh dual + ficha.`;
     } else if (indDef) {
@@ -910,6 +1074,18 @@ function syncSourceChrome() {
         ? "Olfatear microdatos ENR"
         : indDef
           ? "Olfatear microdatos EDR"
+          : indCeco
+            ? "Olfatear años CE"
+          : indUe
+            ? "Olfatear edición DENUE"
+          : indAmca
+            ? "Olfatear AMCA cuadro 07"
+          : indInv
+            ? "Olfatear cuadro 24.10"
+          : indInst
+            ? "Olfatear años CNGMD"
+          : indHab
+            ? "Olfatear años CNGMD"
           : indMolde
             ? "Olfatear años CPV"
             : ageeml
@@ -935,6 +1111,18 @@ function syncSourceChrome() {
               ? "Dry-run: lista años CPV y elige latest+prev (Educación 04 + alfabetismo prev)"
               : indOcup
                 ? "Dry-run: lista años CPV y elige latest (Características económicas entidad+EUM)"
+              : indCeco
+                ? "Dry-run: lista años CE quinquenales y elige latest (ZIP datos abiertos nac+ent)"
+              : indUe
+                ? "Dry-run: misma edición DENUE que el watcher espacial (ZIP estatal o capa geo.c_denue)"
+              : indAmca
+                ? "Dry-run: AMCA cuadro 07 (XLSX nacional; molde filtra entidad activa)"
+              : indInv
+                ? "Dry-run: latest De integración de la entidad activa y localiza el cuadro 24.10"
+              : indInst
+                ? "Dry-run: menú CNGMD, todos los años, y localiza Estructura organizacional y recursos"
+              : indHab
+                ? "Dry-run: menú CNGMD, todos los años, y localiza Recursos humanos de Seguridad pública"
               : indServ
                 ? "Dry-run: lista años CPV y elige latest (ITER entidad + nacional)"
               : indEdad
@@ -968,6 +1156,18 @@ function syncSourceChrome() {
               ? "Descargar Educación + prev alfabetismo"
               : indOcup
                 ? "Descargar Economía entidad+EUM"
+              : indCeco
+                ? "Descargar CE entidad+nacional"
+              : indUe
+                ? "Descargar / reusar ZIP DENUE"
+              : indAmca
+                ? "Descargar AMCA cuadro 07"
+              : indInv
+                ? "Descargar cuadro 24.10"
+              : indInst
+                ? "Descargar tabulado CNGMD"
+              : indHab
+                ? "Descargar Recursos humanos"
               : indServ
                 ? "Descargar ITER entidad+00"
               : indEdad
@@ -999,6 +1199,18 @@ function syncSourceChrome() {
               ? "Descarga Educación entidad+EUM (hoja 04) + prev alfabetismo estatal a staging"
               : indOcup
                 ? "Descarga Características económicas entidad activa + EUM (hoja 04) a staging"
+              : indCeco
+                ? "Descarga ZIPs CE datos abiertos (entidad activa + nacional) a staging"
+              : indUe
+                ? "Reusa/descarga denue_{cve}_shp.zip a staging del indicador (no actualiza c_denue); barra de progreso"
+              : indAmca
+                ? "Descarga amca_{ed}_07.xlsx (nacional) a staging con barra de progreso; el molde filtra entidad activa"
+              : indInv
+                ? "Descarga 24.10.xls de la entidad activa (México en Cifras) con barra de progreso"
+              : indInst
+                ? "Descarga el XLSX latest de Estructura organizacional y recursos con barra de progreso"
+              : indHab
+                ? "Descarga el ZIP latest de Recursos humanos (Seguridad pública) y la población del censo latest, con barra de progreso"
               : indServ
                 ? "Descarga ITER CSV entidad activa + ITER nacional (00); ~1.7 MB + ~36 MB, cacheable"
               : indEdad
@@ -1033,6 +1245,18 @@ function syncSourceChrome() {
           ? "Armar moldes analfabetismo"
           : indOcup
             ? "Armar moldes población ocupada"
+          : indCeco
+            ? "Armar molde características económicas"
+          : indUe
+            ? "Armar molde unidades económicas"
+          : indAmca
+            ? "Armar molde superficie con agricultura"
+          : indInv
+            ? "Armar molde inversión pública"
+          : indInst
+            ? "Armar molde instituciones admin"
+          : indHab
+            ? "Armar molde habitantes por policía"
           : indNac
             ? "Armar moldes nacimientos"
             : indDef
@@ -1068,6 +1292,18 @@ function syncSourceChrome() {
           ? "Educación 04 + prev alfabetismo → molde_socio_analfabetismo.xlsx + __nacional"
           : indOcup
             ? "Economía 04 entidad+EUM → molde_eco_poblacion_ocupada.xlsx + __nacional"
+          : indCeco
+            ? "CE datos abiertos ent+nac → molde_eco_caracteristicas_economicas.xlsx (mun+Nacional+Estatal)"
+          : indUe
+            ? "DENUE ZIP o geo.c_denue → molde_eco_unidades_economicas.xlsx (ue_den)"
+          : indAmca
+            ? "AMCA cuadro 07 → molde_eco_superficie_agricultura.xlsx (cielo abierto / sembrada)"
+          : indInv
+            ? "Cuadro 24.10 → molde_gov_inversion_publica.xlsx (cve por nombre CORE + Estatal)"
+          : indInst
+            ? "Hojas 1 y 4 → molde_gov_instituciones_admin_publica.xlsx (Nacional 00000 + Estatal 000)"
+          : indHab
+            ? "sexostt + población CPV latest → molde_gov_habitantes_por_policia.xlsx (habxpol redondeado)"
           : indNac
             ? "DBF ENR → molde_socio_nacimientos.xlsx + __nacional (descargables)"
             : indDef
@@ -1120,12 +1356,18 @@ function syncSourceChrome() {
   }
   const colId = document.getElementById("inegiWatcherItemsColId");
   if (colId) {
-    colId.textContent = indVital
-      ? "Año"
-      : ageeml || denue || clues || indMolde
-        ? "Edición"
-        : "UPC";
+    colId.textContent = indInst || indHab
+      ? "Programa"
+      : indInv
+        ? "Integración"
+        : indVital
+        ? "Año"
+        : ageeml || denue || clues || indMolde
+          ? "Edición"
+          : "UPC";
   }
+  const colEd = document.getElementById("inegiWatcherItemsColEdition");
+  if (colEd) colEd.textContent = indInv || indInst || indHab ? "Dato" : "Edición";
   const delBtn = document.getElementById("inegiWatcherDeliverBtn");
   if (delBtn) {
     delBtn.textContent = indMolde
@@ -1497,6 +1739,18 @@ function renderDownload(data, actionResult) {
           ? "socio_analfabetismo (+ nacional)"
           : isIndicadorPoblacionOcupada()
             ? "eco_poblacion_ocupada (+ nacional)"
+          : isIndicadorCaracteristicasEconomicas()
+            ? "eco_caracteristicas_economicas"
+          : isIndicadorUnidadesEconomicas()
+            ? "eco_unidades_economicas"
+          : isIndicadorSuperficieAgricultura()
+            ? "eco_superficie_agricultura"
+          : isIndicadorInversionPublica()
+            ? "gov_inversion_publica"
+          : isIndicadorInstitucionesAdmin()
+            ? "gov_instituciones_admin_publica"
+          : isIndicadorHabitantesPorPolicia()
+            ? "gov_habitantes_por_policia"
           : isIndicadorEdadMediana()
             ? "socio_edad_mediana"
             : isIndicadorParticipacionVivh()
@@ -1516,6 +1770,12 @@ function renderDownload(data, actionResult) {
         isIndicadorEscolaridad() ||
         isIndicadorAnalfabetismo() ||
         isIndicadorPoblacionOcupada() ||
+        isIndicadorCaracteristicasEconomicas() ||
+        isIndicadorUnidadesEconomicas() ||
+        isIndicadorSuperficieAgricultura() ||
+        isIndicadorInversionPublica() ||
+        isIndicadorInstitucionesAdmin() ||
+        isIndicadorHabitantesPorPolicia() ||
         isIndicadorEdadMediana() ||
         isIndicadorServiciosVivh()
         ? "latest"
@@ -1528,6 +1788,18 @@ function renderDownload(data, actionResult) {
           ? "Descargar Educación + prev alfabetismo"
           : isIndicadorPoblacionOcupada()
             ? "Descargar Economía entidad+EUM"
+          : isIndicadorCaracteristicasEconomicas()
+            ? "Descargar CE entidad+nacional"
+          : isIndicadorUnidadesEconomicas()
+            ? "Descargar / reusar ZIP DENUE"
+          : isIndicadorSuperficieAgricultura()
+            ? "Descargar AMCA cuadro 07"
+          : isIndicadorInversionPublica()
+            ? "Descargar cuadro 24.10"
+          : isIndicadorInstitucionesAdmin()
+            ? "Descargar tabulado CNGMD"
+          : isIndicadorHabitantesPorPolicia()
+            ? "Descargar Recursos humanos"
           : isIndicadorServiciosVivh()
             ? "Descargar ITER entidad+00"
           : isIndicadorEdadMediana()
@@ -1536,8 +1808,22 @@ function renderDownload(data, actionResult) {
               ? "Descargar CPV triple"
               : "Descargar CPV latest+prev";
       detailHtml = `
-        <div class="mt-2">Destino: molde <code>${moldTpl}</code> · ${moldYears} CPV${
-          isIndicadorServiciosVivh() ? " · ITER entidad+nacional" : ""
+        <div class="mt-2">Destino: molde <code>${moldTpl}</code> · ${moldYears}${
+          isIndicadorCaracteristicasEconomicas()
+            ? " CE · ZIP datos abiertos ent+nac"
+            : isIndicadorUnidadesEconomicas()
+              ? " DENUE · ue_den (capa o ZIP)"
+            : isIndicadorSuperficieAgricultura()
+              ? " AMCA · cuadro 07 (entidad activa)"
+            : isIndicadorInversionPublica()
+              ? " México en Cifras · cuadro 24.10 (entidad activa)"
+            : isIndicadorInstitucionesAdmin()
+              ? " CNGMD · estructura organizacional (entidad activa)"
+            : isIndicadorHabitantesPorPolicia()
+              ? " CNGMD · Recursos humanos + censo de población"
+            : isIndicadorServiciosVivh()
+              ? " CPV · ITER entidad+nacional"
+              : " CPV"
         }</div>
         ${
           fileRows
@@ -1862,6 +2148,7 @@ function deliverSummaryHtml(summary, { compact = false } = {}) {
       ${path ? ` · reporte: <code class="text-break">${esc(path)}</code>` : ""}
     </div>
     ${catalogPatchBannerHtml(summary.catalog_patch)}
+    ${warningsBannerHtml(summary.warnings)}
     ${lastKnownBannerHtml(summary)}
     ${cleanupBannerHtml(summary.cleanup)}
     ${compact ? stagingActionsHtml() : ""}`;
@@ -1889,6 +2176,7 @@ function deliverSummaryHtml(summary, { compact = false } = {}) {
       ${path ? ` · reporte: <code class="text-break">${esc(path)}</code>` : ""}
     </div>
     ${derivedBannerHtml(summary.derived)}
+    ${denueUeFollowUpBannerHtml(summary)}
     ${lastKnownBannerHtml(summary)}
     ${cleanupBannerHtml(summary.cleanup)}
     ${compact ? stagingActionsHtml() : ""}`;
@@ -1925,6 +2213,125 @@ function derivedBannerHtml(derived) {
   </div>`;
 }
 
+function denueDeliverHasCDenue(summary) {
+  const layers = Array.isArray(summary?.layers_applied) ? summary.layers_applied : [];
+  if (
+    layers.some((l) => {
+      const k = String(l?.amigo_key || l?.target_table || "").toLowerCase();
+      return k === "c_denue" || k.endsWith(".c_denue") || k.includes("c_denue");
+    })
+  ) {
+    return true;
+  }
+  return Number(summary?.layers_count || 0) > 0 && isDenue();
+}
+
+/** Banner post-deliver DENUE: ofrecer indicador ue_den (sin auto-lanzar). */
+function denueUeFollowUpBannerHtml(summary) {
+  if (!isDenue() || !summary) return "";
+  const st = String(summary.status || "");
+  if (st === "error" || !denueDeliverHasCDenue(summary)) return "";
+  const prefYes = getDenueUeFollowUpPref() === "yes";
+  return `
+    <div class="alert alert-primary py-2 px-3 mt-2 mb-0" id="iwDenueUeFollowUp" role="region" aria-label="Seguir con indicador Unidades económicas">
+      <div class="fw-semibold mb-1">¿Actualizar también Unidades económicas (<code>ue_den</code>)?</div>
+      <div class="small mb-2">
+        La capa <code>c_denue</code> y el KPI <code>n_denue</code> ya quedaron.
+        El ranking/ficha del portal usa el indicador Economía (mismo DENUE; no reescribe la capa).
+      </div>
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <button type="button" class="btn btn-sm ${prefYes ? "btn-primary" : "btn-outline-primary"}" id="iwDenueUeFollowUpYes">
+          Sí, correr indicador
+        </button>
+        <button type="button" class="btn btn-sm ${prefYes ? "btn-outline-secondary" : "btn-secondary"}" id="iwDenueUeFollowUpNo">
+          Ahora no
+        </button>
+        <label class="small mb-0 ms-1">
+          <input type="checkbox" id="iwDenueUeFollowUpRemember" ${prefYes ? "checked" : ""} />
+          Recordar preferencia (${prefYes ? "default: sí" : "default: no"})
+        </label>
+      </div>
+    </div>`;
+}
+
+function bindDenueUeFollowUpButtons(root) {
+  const host = root || document;
+  host.querySelector("#iwDenueUeFollowUpYes")?.addEventListener("click", () => {
+    const remember = Boolean(host.querySelector("#iwDenueUeFollowUpRemember")?.checked);
+    if (remember) setDenueUeFollowUpPref("yes");
+    void runUeIndicatorFollowUpFromDenue();
+  });
+  host.querySelector("#iwDenueUeFollowUpNo")?.addEventListener("click", () => {
+    const remember = Boolean(host.querySelector("#iwDenueUeFollowUpRemember")?.checked);
+    if (remember) setDenueUeFollowUpPref("no");
+    host.querySelector("#iwDenueUeFollowUp")?.remove();
+  });
+}
+
+/** Tras DENUE OK: pipe del indicador UE (cambia a pestaña Economía). */
+async function runUeIndicatorFollowUpFromDenue() {
+  navigateWatcherSource("indicadores_unidades_economicas", { refresh: false });
+  const body = document.getElementById("inegiWatcherDownloadBody");
+  if (body) {
+    body.innerHTML = `<p class="text-muted mb-0">Seguimiento DENUE → Unidades económicas: iniciando pipe (conteo <code>geo.c_denue</code> / ZIP)…</p>`;
+  }
+  stopDownloadPoll();
+  stopDeliverPoll();
+  stopPipelinePoll();
+  const res = await iwFetch("/api/admin/inegi-watcher/pipeline", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      confirm: true,
+      background: true,
+      deliver: true,
+      accept_latest: true,
+      force_package: true,
+    }),
+  });
+  if (!fetchOk(res)) {
+    if (body) {
+      body.innerHTML = `<p class="text-danger mb-0">${esc(
+        fetchErrMsg(res, "Error al iniciar pipe de Unidades económicas")
+      )}</p>`;
+    }
+    await refreshPanel();
+    return;
+  }
+  renderPipelineProgress(res.data?.progress, res.data);
+  startPipelinePoll();
+}
+
+function warningsBannerHtml(warnings) {
+  const list = Array.isArray(warnings)
+    ? warnings.map((w) => String(w || "").trim()).filter(Boolean)
+    : [];
+  if (!list.length) return "";
+  return `<div class="alert alert-warning py-2 px-3 mt-2 mb-0 small" role="status">
+    <div class="fw-semibold mb-1">Avisos</div>
+    <ul class="mb-0 ps-3">${list.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
+  </div>`;
+}
+
+/**
+ * Confirm opcional tras deliver DENUE (respeta preferencia localStorage).
+ * El banner en el resumen sigue disponible si el operador cancela.
+ */
+function maybeConfirmDenueUeFollowUp(summary, key) {
+  if (!isDenue() || !summary || !denueDeliverHasCDenue(summary)) return;
+  if (String(summary.status || "") === "error") return;
+  if (denueUeFollowUpShownFor === key) return;
+  denueUeFollowUpShownFor = key;
+  if (getDenueUeFollowUpPref() !== "yes") return;
+  const ok = window.confirm(
+    "DENUE espacial y KPI (n_denue) listos.\n\n" +
+      "¿Actualizar también el indicador Unidades económicas (ue_den)?\n" +
+      "Correrá el watcher de Economía (molde + Data Refresh). No reescribe la capa c_denue.\n\n" +
+      "Cancelar deja el banner en el resumen por si cambia de opinión."
+  );
+  if (ok) void runUeIndicatorFollowUpFromDenue();
+}
+
 function setDeliverReportButtonVisible(visible) {
   const btn = document.getElementById("inegiWatcherDeliverReportBtn");
   if (btn) btn.hidden = !visible;
@@ -1947,6 +2354,7 @@ function openDeliverSummaryModal(summary) {
         ind ? "" : " (y <code>deliver_report.json</code> junto al paquete)"
       }
       para consultarlo después con «Ver resumen».</p>`;
+  bindDenueUeFollowUpButtons(body);
   if (typeof dlg.showModal === "function") dlg.showModal();
   else dlg.setAttribute("open", "open");
 }
@@ -1991,10 +2399,12 @@ function renderDeliverProgress(progress, actionResult) {
     document.getElementById("inegiWatcherDeleteFromSummaryBtn")?.addEventListener("click", () => {
       void runDeleteStaging();
     });
+    bindDenueUeFollowUpButtons(body);
     const key = `${summary.package_id || ""}:${summary.finished_at || st}`;
     if (deliverModalShownFor !== key) {
       deliverModalShownFor = key;
       openDeliverSummaryModal(summary);
+      maybeConfirmDenueUeFollowUp(summary, key);
     }
     return;
   }
@@ -2170,6 +2580,18 @@ function packageXlsxActionsHtml(packageId) {
         ? "molde_viv_participacion_vivh.xlsx"
         : isIndicadorServiciosVivh()
           ? "molde_viv_servicios_vivh.xlsx"
+        : isIndicadorCaracteristicasEconomicas()
+          ? "molde_eco_caracteristicas_economicas.xlsx"
+        : isIndicadorUnidadesEconomicas()
+          ? "molde_eco_unidades_economicas.xlsx"
+        : isIndicadorSuperficieAgricultura()
+          ? "molde_eco_superficie_agricultura.xlsx"
+        : isIndicadorInversionPublica()
+          ? "molde_gov_inversion_publica.xlsx"
+        : isIndicadorInstitucionesAdmin()
+          ? "molde_gov_instituciones_admin_publica.xlsx"
+        : isIndicadorHabitantesPorPolicia()
+          ? "molde_gov_habitantes_por_policia.xlsx"
         : isIndicadorCrecimiento()
           ? "molde_socio_crecimiento.xlsx"
           : "molde_socio_poblacion.xlsx";
@@ -2388,6 +2810,7 @@ function renderPackageResult(data) {
     <div class="text-muted text-break small">${esc(pkg.package_dir || data.package_dir || "")}</div>
     ${list ? `<ul class="mb-0 ps-3 mt-2">${list}</ul>` : ""}
     ${moldsBits ? `<ul class="mb-0 ps-3 mt-2 small">${moldsBits}</ul>` : ""}
+    ${warningsBannerHtml(data.warnings || pkg.warnings)}
     ${packageXlsxActionsHtml(pid)}
     <div class="mt-2">
       <button type="button" class="btn btn-sm btn-success" id="inegiWatcherDeliverFromPkgBtn">
@@ -2408,6 +2831,18 @@ function renderPackageResult(data) {
                 ? "Data Refresh dual: molde municipal + molde nacional (tasas analfabetismo)."
                 : isIndicadorPoblacionOcupada()
                   ? "Data Refresh dual: molde municipal (ocupada×escolaridad) + nacional (pea_ocup)."
+                : isIndicadorCaracteristicasEconomicas()
+                  ? "Data Refresh: molde municipal + filas Nacional/Estatal (ue / pers_ocup / prod_brut)."
+                : isIndicadorUnidadesEconomicas()
+                  ? "Data Refresh: molde municipal + Estatal (ue_den); Nacional vacío."
+                : isIndicadorSuperficieAgricultura()
+                  ? "Data Refresh: molde municipal + Nacional/Estatal (cielo abierto / sembrada)."
+                : isIndicadorInversionPublica()
+                  ? "Data Refresh: molde municipal + Estatal (inversión por finalidad; Nacional vacío)."
+                : isIndicadorInstitucionesAdmin()
+                  ? "Data Refresh: molde municipal + Nacional (00000) + Estatal (CVE_MUN 000)."
+                : isIndicadorHabitantesPorPolicia()
+                  ? "Data Refresh: molde municipal (pob_tot, pol_prev, habxpol). Sin policías, habxpol = población."
                 : isIndicadorMolde()
                   ? "Data Refresh indicadores: prepare + apply del molde."
                   : "Prepare → apply por capa → bootstrap Martin (vistas/índices)."
@@ -2510,6 +2945,9 @@ function renderPipelineProgress(progress, actionResult) {
     const stepLine = steps
       .map((s) => `${s?.step || "?"}:${s?.ok === false ? "fail" : s?.status || "ok"}`)
       .join(" · ");
+    const pipeWarnings = warningsBannerHtml(
+      result?.warnings || result?.deliver?.warnings || p.warnings
+    );
     body.innerHTML = `
       <div class="alert alert-success py-2 px-3 mb-2" role="status">
         ${statusBadge(st)} ${esc(p.label || result?.message || "Pipe completo OK")}
@@ -2522,7 +2960,8 @@ function renderPipelineProgress(progress, actionResult) {
           ? "Indicador: dry-run → CPV → molde → Data Refresh (sin capas SHP / Martin)."
           : "Dry-run → download → package → apply → cleanup."
       }</div>
-      ${stepLine ? `<div class="small text-muted mt-1 text-break">${esc(stepLine)}</div>` : ""}`;
+      ${stepLine ? `<div class="small text-muted mt-1 text-break">${esc(stepLine)}</div>` : ""}
+      ${pipeWarnings}`;
     return;
   }
   const pct = p.progress != null ? Math.max(0, Math.min(100, Number(p.progress))) : 8;
@@ -2587,6 +3026,30 @@ async function runFullPipelineUi() {
         : isIndicadorPoblacionOcupada()
           ? "¿Correr TODO el pipe de Población ocupada?\n\n" +
               "dry-run CPV → Características económicas entidad+EUM (hoja 04) → moldes eco_poblacion_ocupada (+ nacional) → Data Refresh dual.\n" +
+              "Escribe en indicadores (AMIGO)."
+        : isIndicadorCaracteristicasEconomicas()
+          ? "¿Correr TODO el pipe de Características económicas?\n\n" +
+              "dry-run CE → ZIP datos abiertos entidad+nacional → molde eco_caracteristicas_economicas → Data Refresh.\n" +
+              "Escribe en indicadores (AMIGO)."
+        : isIndicadorUnidadesEconomicas()
+          ? "¿Correr TODO el pipe de Unidades económicas?\n\n" +
+              "dry-run DENUE → reusar/descargar ZIP estatal (o contar geo.c_denue) → molde eco_unidades_economicas (ue_den) → Data Refresh.\n" +
+              "Escribe en indicadores (AMIGO). No actualiza la capa c_denue."
+        : isIndicadorSuperficieAgricultura()
+          ? "¿Correr TODO el pipe de Superficie con agricultura?\n\n" +
+              "dry-run AMCA → descargar cuadro 07 → molde eco_superficie_agricultura (entidad activa) → Data Refresh.\n" +
+              "Escribe en indicadores (AMIGO)."
+        : isIndicadorInversionPublica()
+          ? "¿Correr TODO el pipe de Inversión pública?\n\n" +
+              "dry-run México en Cifras → cuadro 24.10 de la entidad activa → molde gov_inversion_publica (cve por nombre CORE + Estatal) → Data Refresh.\n" +
+              "Escribe en indicadores (AMIGO)."
+        : isIndicadorInstitucionesAdmin()
+          ? "¿Correr TODO el pipe de Instituciones administración pública?\n\n" +
+              "dry-run CNGMD (todos los años) → tabulado Estructura organizacional y recursos → molde gov_instituciones_admin_publica → Data Refresh.\n" +
+              "Escribe en indicadores (AMIGO)."
+        : isIndicadorHabitantesPorPolicia()
+          ? "¿Correr TODO el pipe de Habitantes por policía?\n\n" +
+              "dry-run CNGMD (todos los años) → Recursos humanos de Seguridad pública → población del censo latest → molde gov_habitantes_por_policia → Data Refresh.\n" +
               "Escribe en indicadores (AMIGO)."
         : isIndicadorEdadMediana()
           ? "¿Correr TODO el pipe de Edad mediana?\n\n" +
@@ -3213,6 +3676,12 @@ async function saveProfile(ev) {
       if (isIndicadorEscolaridad()) return v || "cpv_escolaridad";
       if (isIndicadorAnalfabetismo()) return v || "cpv_analfabetismo";
       if (isIndicadorPoblacionOcupada()) return v || "cpv_poblacion_ocupada";
+      if (isIndicadorCaracteristicasEconomicas()) return v || "ce_datos_abiertos";
+      if (isIndicadorUnidadesEconomicas()) return v || "denue_ue_indicator";
+      if (isIndicadorSuperficieAgricultura()) return v || "amca_tabulado";
+      if (isIndicadorInversionPublica()) return v || "mec_integracion_24_10";
+      if (isIndicadorInstitucionesAdmin()) return v || "cngmd_est_org_rec";
+      if (isIndicadorHabitantesPorPolicia()) return v || "cngmd_rec_huma_sp";
       if (isIndicadorEdadMediana()) return v || "cpv_years_latest";
       if (isIndicadorCrecimiento() || isIndicadorParticipacionVivh())
         return v || "cpv_years_triple";
@@ -3286,24 +3755,7 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
   mountEl.innerHTML = renderShell();
   staleCheck(mountToken);
   function onSourcePicked(sid) {
-    const next = sid || "marco_geoestadistico";
-    if (next === currentSourceId) return;
-    currentSourceId = next;
-    currentFamilyId = familyOfSource(next);
-    panelSeq += 1;
-    const lab = document.getElementById("inegiWatcherSourceLabel");
-    if (lab) {
-      lab.textContent = SOURCE_TABS.find((t) => t.id === next)?.label || next;
-    }
-    syncSourceChrome();
-    stopDownloadPoll();
-    stopDeliverPoll();
-    stopPackagePoll();
-    stopPipelinePoll();
-    lastDownloadArtifact = null;
-    lastDeliverSummary = null;
-    deliverModalShownFor = null;
-    void refreshPanel();
+    navigateWatcherSource(sid || "marco_geoestadistico");
   }
 
   function bindSourceTabs() {
@@ -3415,6 +3867,95 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
             "¿Descargar Características económicas entidad+EUM (hoja 04) a staging?\n" +
               "Origen: portal INEGI CPV (tabulados Características económicas).\n" +
               "Luego arme moldes eco_poblacion_ocupada (+ nacional) y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isIndicadorCaracteristicasEconomicas()) {
+        if (
+          !window.confirm(
+            "¿Descargar ZIPs CE datos abiertos (entidad activa + nacional) a staging?\n" +
+              "Origen: portal INEGI Censos Económicos / datos abiertos.\n" +
+              "Luego arme el molde eco_caracteristicas_economicas y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isIndicadorUnidadesEconomicas()) {
+        if (
+          !window.confirm(
+            "¿Reusar/descargar ZIP DENUE estatal a staging del indicador?\n" +
+              "Origen: mismos CDN/edición que el watcher espacial DENUE (no actualiza c_denue).\n" +
+              "Si geo.c_denue ya está aplicada, el empaquetado puede contar desde la capa.\n" +
+              "Luego arme molde eco_unidades_economicas (ue_den) y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isIndicadorSuperficieAgricultura()) {
+        if (
+          !window.confirm(
+            "¿Descargar AMCA cuadro 07 (XLSX nacional) a staging?\n" +
+              "Origen: INEGI AMCA tabulados (amca_{edición}_07.xlsx).\n" +
+              "El molde filtrará la entidad activa del perfil/territorio.\n" +
+              "Luego arme eco_superficie_agricultura y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isIndicadorInversionPublica()) {
+        if (
+          !window.confirm(
+            "¿Descargar el cuadro 24.10 de la entidad activa a staging?\n" +
+              "Origen: México en Cifras, Tabulados de integración, año más reciente.\n" +
+              "El molde cruza el nombre del municipio con la clave de AMIGO-00-CORE.\n" +
+              "Luego arme gov_inversion_publica y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isIndicadorInstitucionesAdmin()) {
+        if (
+          !window.confirm(
+            "¿Descargar el tabulado más nuevo de Estructura organizacional y recursos?\n" +
+              "Origen: CNGMD, el menú enlista todos los años y se baja el latest.\n" +
+              "El molde filtra la entidad activa (hoja 1 instituciones, hoja 4 personal).\n" +
+              "Luego arme gov_instituciones_admin_publica y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isIndicadorHabitantesPorPolicia()) {
+        if (
+          !window.confirm(
+            "¿Descargar Recursos humanos de Seguridad pública y la población del censo latest?\n" +
+              "Origen: CNGMD datos abiertos. El menú enlista todos los años y se baja el latest.\n" +
+              "pol_prev es la suma de sexostt. habxpol = población / policías, sin decimales.\n" +
+              "Si no hay policías, habxpol es la población. Luego arme el molde y aplique."
           )
         ) {
           return;

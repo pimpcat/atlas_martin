@@ -1513,14 +1513,14 @@
       "metadata": {
         "enabled": true,
         "title": "Población ocupada",
-        "periodicidad": "",
+        "periodicidad": "Decenal",
         "unidad_medida": "Personas",
         "fuente": "INEGI. Censo de Población y Vivienda 2020. Tabulados del Cuestionario Básico. Características económicas 4.",
-        "nota_general": "",
+        "nota_general": "Esta información se actualiza cada diez años mediante los Censos de población y vivienda.",
         "notas": [],
         "fecha_inicial": "",
-        "fecha_final": "",
-        "ultima_actualizacion": ""
+        "fecha_final": "2020",
+        "ultima_actualizacion": "25/01/2021"
       },
       "compare": {
         "enabled": true
@@ -1533,7 +1533,7 @@
       "id": "eco_caracteristicas_economicas",
       "group_id": "eco",
       "label": "Características económicas",
-      "subtitle": "UE, empleo y producción bruta (INEGI · Censos Económicos)",
+      "subtitle": "UE, empleo y producción bruta (INEGI · Censos Económicos 2024)",
       "unit": "",
       "enabled": true,
       "migration_status": "phase6",
@@ -1591,7 +1591,7 @@
           "top5": "Municipios con mayor producción",
           "bottom5": "Municipios con menor producción"
         },
-        "footer": "Fuente: INEGI. Censos Económicos 2024. Consulta al Sistema Automatizado de Información Censal (SAIC). https://www.inegi.org.mx/app/saic/default.html."
+        "footer": "Fuente: INEGI. Censos Económicos 2024. Datos abiertos (referencia 2023). https://www.inegi.org.mx/programas/ce/2024/"
       },
       "api": {
         "path": "/api/vistas/caracteristicas-economicas",
@@ -1612,18 +1612,18 @@
           "xlsx"
         ],
         "target_selector": ".ceco-viz",
-        "footer": "Fuente: INEGI. Censos Económicos 2024. Consulta al Sistema Automatizado de Información Censal (SAIC). https://www.inegi.org.mx/app/saic/default.html."
+        "footer": "Fuente: INEGI. Censos Económicos 2024. Datos abiertos (referencia 2023). https://www.inegi.org.mx/programas/ce/2024/"
       },
       "metadata": {
         "enabled": true,
         "title": "Características económicas",
-        "periodicidad": "",
+        "periodicidad": "Quinquenal",
         "unidad_medida": "",
-        "fuente": "INEGI. Censos Económicos 2024. Consulta al Sistema Automatizado de Información Censal (SAIC). https://www.inegi.org.mx/app/saic/default.html.",
-        "nota_general": "",
+        "fuente": "INEGI. Censos Económicos 2024. Datos abiertos (referencia 2023). https://www.inegi.org.mx/programas/ce/2024/",
+        "nota_general": "Los Censos Económicos se realizan cada cinco años (años terminados en 4 y 9). El programa 2024 reporta la actividad económica del año 2023.",
         "notas": [],
         "fecha_inicial": "",
-        "fecha_final": "",
+        "fecha_final": "2023",
         "ultima_actualizacion": ""
       },
       "compare": {
@@ -1631,13 +1631,34 @@
       },
       "legacy": {
         "menu_flag": "caracteristicasEconomicasVista"
+      },
+      "core_indicator_key": "caracteristicas_economicas",
+      "amigo": {
+        "core_clave": "caracteristicas_economicas"
+      },
+      "refresh_mold": {
+        "core_clave": "caracteristicas_economicas",
+        "metrics": {
+          "ue": {
+            "metrica_clave": "ue",
+            "periodo": "2023"
+          },
+          "pers_ocup": {
+            "metrica_clave": "pers_ocup",
+            "periodo": "2023"
+          },
+          "prod_brut": {
+            "metrica_clave": "prod_brut",
+            "periodo": "2023"
+          }
+        }
       }
     },
     {
       "id": "eco_unidades_economicas",
       "group_id": "eco",
       "label": "Unidades económicas",
-      "subtitle": "DENUE por municipio",
+      "subtitle": "DENUE por municipio · Nov 2026",
       "unit": "",
       "enabled": true,
       "migration_status": "phase6",
@@ -1671,9 +1692,9 @@
         "legend_labels": [
           "Unidades económicas (DENUE)"
         ],
-        "title": "Unidades económicas por municipios seleccionados 2025",
+        "title": "Unidades económicas por municipios seleccionados 2026",
         "root_class": "poblacion-viz ue-economicas-viz",
-        "footer": "Fuente: INEGI. Directorio Estadístico Nacional de Unidades Económicas (DENUE) Interactivo, mayo 2025."
+        "footer": "Fuente: INEGI. Directorio Estadístico Nacional de Unidades Económicas (DENUE) Interactivo, noviembre 2026."
       },
       "api": {
         "path": "/api/vistas/unidades-economicas",
@@ -1694,25 +1715,38 @@
           "xlsx"
         ],
         "target_selector": ".uee-viz",
-        "footer": "Fuente: INEGI. Directorio Estadístico Nacional de Unidades Económicas (DENUE) Interactivo, mayo 2025."
+        "footer": "Fuente: INEGI. Directorio Estadístico Nacional de Unidades Económicas (DENUE) Interactivo, noviembre 2026."
       },
       "metadata": {
         "enabled": true,
         "title": "Unidades económicas",
-        "periodicidad": "",
-        "unidad_medida": "",
-        "fuente": "INEGI. Directorio Estadístico Nacional de Unidades Económicas (DENUE) Interactivo, mayo 2025.",
-        "nota_general": "",
+        "periodicidad": "Semestral",
+        "unidad_medida": "Unidades económicas",
+        "fuente": "INEGI. Directorio Estadístico Nacional de Unidades Económicas (DENUE) Interactivo, noviembre 2026.",
+        "nota_general": "Conteo de establecimientos DENUE por municipio (edición 2026/11). Nacional no aplica (ZIP estatal).",
         "notas": [],
         "fecha_inicial": "",
-        "fecha_final": "",
-        "ultima_actualizacion": ""
+        "fecha_final": "2026",
+        "ultima_actualizacion": "Noviembre 2026"
       },
       "compare": {
         "enabled": true
       },
       "legacy": {
         "menu_flag": "unidadesEconomicasVista"
+      },
+      "core_indicator_key": "unidades_economicas",
+      "amigo": {
+        "core_clave": "unidades_economicas"
+      },
+      "refresh_mold": {
+        "core_clave": "unidades_economicas",
+        "metrics": {
+          "ue_den": {
+            "metrica_clave": "ue_den",
+            "periodo": "2026"
+          }
+        }
       }
     },
     {
@@ -1793,27 +1827,52 @@
       "metadata": {
         "enabled": true,
         "title": "Superficie con agricultura",
-        "periodicidad": "",
+        "periodicidad": "Por evento",
         "unidad_medida": "Hectáreas",
         "fuente": "INEGI. Actualización del marco censal agropecuario 2016. Cuadro AMCA_2016_07.",
-        "nota_general": "",
+        "nota_general": "Superficie a cielo abierto y sembrada estimada (temporal/riego) según AMCA 2016 cuadro 07. La sembrada estimada corresponde a cultivos del cuadro (no inventar día de corte).",
         "notas": [],
         "fecha_inicial": "",
-        "fecha_final": "",
-        "ultima_actualizacion": ""
+        "fecha_final": "2016",
+        "ultima_actualizacion": "AMCA 2016"
       },
       "compare": {
         "enabled": true
       },
       "legacy": {
         "menu_flag": "superficieAgriculturaVista"
+      },
+      "core_indicator_key": "superficie_agricultura",
+      "amigo": {
+        "core_clave": "superficie_agricultura"
+      },
+      "refresh_mold": {
+        "core_clave": "superficie_agricultura",
+        "metrics": {
+          "sup_cieloabtot": {
+            "metrica_clave": "sup_cieloabtot",
+            "periodo": "2016"
+          },
+          "sup_sembtot": {
+            "metrica_clave": "sup_sembtot",
+            "periodo": "2016"
+          },
+          "sup_sembtemp": {
+            "metrica_clave": "sup_sembtemp",
+            "periodo": "2016"
+          },
+          "sup_sembrieg": {
+            "metrica_clave": "sup_sembrieg",
+            "periodo": "2016"
+          }
+        }
       }
     },
     {
       "id": "gov_inversion_publica",
       "group_id": "gov",
       "label": "Inversión pública",
-      "subtitle": "Miles de pesos · INEGI 2024",
+      "subtitle": "Miles de pesos · INEGI 2025",
       "unit": "",
       "enabled": true,
       "migration_status": "phase6",
@@ -1868,7 +1927,7 @@
           "tabla_entidad"
         ],
         "title": "Inversión pública por municipios seleccionados",
-        "footer": "Fuente: INEGI. México en cifras, Tabulados de Integración, 2024. Cuadro 24.10."
+        "footer": "Fuente: INEGI. México en cifras, Tabulados de Integración, 2026. Cuadro 24.10."
       },
       "api": {
         "path": "/api/vistas/inversion-publica",
@@ -1889,37 +1948,62 @@
           "xlsx"
         ],
         "target_selector": ".invpub-viz",
-        "footer": "Fuente: INEGI. México en cifras, Tabulados de Integración, 2024. Cuadro 24.10."
+        "footer": "Fuente: INEGI. México en cifras, Tabulados de Integración, 2026. Cuadro 24.10."
       },
       "metadata": {
         "enabled": true,
         "title": "Inversión pública",
         "periodicidad": "",
-        "unidad_medida": "",
-        "fuente": "INEGI. México en cifras, Tabulados de Integración, 2024. Cuadro 24.10.",
-        "nota_general": "",
+        "unidad_medida": "Miles de pesos",
+        "fuente": "INEGI. México en cifras, Tabulados de Integración, 2026. Cuadro 24.10.",
+        "nota_general": "Este apartado se refiere a la inversión con cobertura estatal y no se muestra el desglose para cada municipio.",
         "notas": [
           {
-            "periodo": "",
+            "periodo": "2025",
             "texto": "Este apartado se refiere a la inversión con cobertura estatal y no se muestra el desglose para cada municipio."
           }
         ],
         "fecha_inicial": "",
-        "fecha_final": "",
-        "ultima_actualizacion": ""
+        "fecha_final": "2025",
+        "ultima_actualizacion": "INEGI 2025"
       },
       "compare": {
         "enabled": true
       },
       "legacy": {
         "menu_flag": "inversionPublicaVista"
+      },
+      "refresh_mold": {
+        "core_clave": "inversion_publica",
+        "metrics": {
+          "total_inv": {
+            "metrica_clave": "total_inv",
+            "periodo": "2025"
+          },
+          "gob_inv": {
+            "metrica_clave": "gob_inv",
+            "periodo": "2025"
+          },
+          "desoc_inv": {
+            "metrica_clave": "desoc_inv",
+            "periodo": "2025"
+          },
+          "desec_inv": {
+            "metrica_clave": "desec_inv",
+            "periodo": "2025"
+          },
+          "otras_inv": {
+            "metrica_clave": "otras_inv",
+            "periodo": "2025"
+          }
+        }
       }
     },
     {
       "id": "gov_instituciones_admin_publica",
       "group_id": "gov",
       "label": "Instituciones administración pública municipal",
-      "subtitle": "CNGG 2022 · instituciones y personal",
+      "subtitle": "CNGMD 2025 · instituciones y personal · 2024",
       "unit": "",
       "enabled": true,
       "migration_status": "phase6",
@@ -1972,7 +2056,7 @@
           "tabla_entidad"
         ],
         "title": "Instituciones de la administración pública municipal",
-        "footer": "Fuente: INEGI. Censo Nacional de Gobiernos Municipales y Demarcaciones Territoriales de la Ciudad de México 2023. Datos abiertos."
+        "footer": "Fuente: INEGI. Censo Nacional de Gobiernos Municipales y Demarcaciones Territoriales de la Ciudad de México 2025. Tabulados básicos, estructura organizacional y recursos. Cifras 2024."
       },
       "api": {
         "path": "/api/vistas/instituciones-admin-publica",
@@ -1993,25 +2077,51 @@
           "xlsx"
         ],
         "target_selector": ".iapm-viz",
-        "footer": "Fuente: INEGI. Censo Nacional de Gobiernos Municipales y Demarcaciones Territoriales de la Ciudad de México 2023. Datos abiertos."
+        "footer": "Fuente: INEGI. Censo Nacional de Gobiernos Municipales y Demarcaciones Territoriales de la Ciudad de México 2025. Tabulados básicos, estructura organizacional y recursos. Cifras 2024."
       },
       "metadata": {
         "enabled": true,
         "title": "Instituciones administración pública municipal",
         "periodicidad": "",
-        "unidad_medida": "",
-        "fuente": "INEGI. Censo Nacional de Gobiernos Municipales y Demarcaciones Territoriales de la Ciudad de México 2023. Datos abiertos.",
-        "nota_general": "",
-        "notas": [],
+        "unidad_medida": "Instituciones y personas",
+        "fuente": "INEGI. Censo Nacional de Gobiernos Municipales y Demarcaciones Territoriales de la Ciudad de México 2025. Tabulados básicos, estructura organizacional y recursos. Cifras 2024.",
+        "nota_general": "Total, centralizada y paraestatal cuentan instituciones. Personal son personas adscritas. Referencia 2024 (CNGMD 2025). El nacional es CVE_GEO 00000 y el estatal es CVE_MUN 000 de la entidad.",
+        "notas": [
+          {
+            "periodo": "2024",
+            "texto": "Total, centralizada y paraestatal cuentan instituciones. Personal son personas adscritas. Referencia 2024 (CNGMD 2025). El nacional es CVE_GEO 00000 y el estatal es CVE_MUN 000 de la entidad."
+          }
+        ],
         "fecha_inicial": "",
-        "fecha_final": "",
-        "ultima_actualizacion": ""
+        "fecha_final": "2024",
+        "ultima_actualizacion": "CNGMD 2025"
       },
       "compare": {
         "enabled": true
       },
       "legacy": {
         "menu_flag": "institucionesAdminPublicaMunicipalVista"
+      },
+      "refresh_mold": {
+        "core_clave": "instituciones_administracion_publica",
+        "metrics": {
+          "total_inst": {
+            "metrica_clave": "total_inst",
+            "periodo": "2024"
+          },
+          "inst_central": {
+            "metrica_clave": "inst_central",
+            "periodo": "2024"
+          },
+          "inst_parampal": {
+            "metrica_clave": "inst_parampal",
+            "periodo": "2024"
+          },
+          "personal": {
+            "metrica_clave": "personal",
+            "periodo": "2024"
+          }
+        }
       }
     },
     {
