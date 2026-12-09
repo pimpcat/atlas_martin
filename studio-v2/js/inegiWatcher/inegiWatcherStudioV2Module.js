@@ -10,7 +10,7 @@ export const VIEW_META = {
   id: VIEW_ID,
   title: "Vigilancia INEGI",
   subtitle:
-    "Visor geográfico + Indicadores — latest → staging → paquete → apply",
+    "Visor geográfico + Indicadores + Análisis + Explorador municipal — latest → staging → paquete → apply",
   navActiveId: "inegi-watcher",
 };
 
@@ -18,6 +18,8 @@ export const VIEW_META = {
 const FAMILY_TABS = [
   { id: "visor", label: "Visor geográfico" },
   { id: "indicadores", label: "Indicadores" },
+  { id: "analisis", label: "Análisis" },
+  { id: "explorador_municipal", label: "Explorador municipal" },
 ];
 
 /**
@@ -46,6 +48,10 @@ const SOURCE_TABS = [
   // Vivienda
   { id: "indicadores_participacion_vivh", label: "Participación vivh (CPV)", family: "indicadores", group: "Vivienda" },
   { id: "indicadores_servicios_vivh", label: "Servicios vivh (CPV)", family: "indicadores", group: "Vivienda" },
+  { id: "indicadores_viviendas_particulares", label: "Viviendas particulares (ITER)", family: "explorador_municipal", group: "Inicio" },
+  { id: "explorador_pobreza", label: "Población en pobreza", family: "explorador_municipal", group: "Inicio" },
+  { id: "explorador_rezago", label: "Rezago social", family: "explorador_municipal", group: "Inicio" },
+  { id: "explorador_marginacion", label: "Marginación", family: "explorador_municipal", group: "Inicio" },
   // Economía
   { id: "indicadores_poblacion_ocupada", label: "Población ocupada (CPV)", family: "indicadores", group: "Economía" },
   { id: "indicadores_caracteristicas_economicas", label: "Características económicas (CE)", family: "indicadores", group: "Economía" },
@@ -55,6 +61,8 @@ const SOURCE_TABS = [
   { id: "indicadores_inversion_publica", label: "Inversión pública (24.10)", family: "indicadores", group: "Gobierno" },
   { id: "indicadores_instituciones_admin", label: "Instituciones administración pública (CNGMD)", family: "indicadores", group: "Gobierno" },
   { id: "indicadores_habitantes_por_policia", label: "Habitantes por policía (CNGMD)", family: "indicadores", group: "Gobierno" },
+  { id: "iter_localidades", label: "ITER localidades (CPV)", family: "analisis", group: "Censos" },
+  { id: "inv_manzanas", label: "INV manzanas", family: "analisis", group: "Censos" },
 ];
 
 function sourceSelectHtml(familySources, selectedId) {
@@ -173,6 +181,14 @@ function isAgeeml() {
   return currentSourceId === "localidades_ageeml";
 }
 
+function isIterLocalidad() {
+  return currentSourceId === "iter_localidades";
+}
+
+function isInvManzanas() {
+  return currentSourceId === "inv_manzanas";
+}
+
 function isDenue() {
   return currentSourceId === "denue";
 }
@@ -207,6 +223,27 @@ function isIndicadorParticipacionVivh() {
 
 function isIndicadorServiciosVivh() {
   return currentSourceId === "indicadores_servicios_vivh";
+}
+
+function isIndicadorViviendasParticulares() {
+  return currentSourceId === "indicadores_viviendas_particulares";
+}
+
+function isExploradorPobreza() {
+  return currentSourceId === "explorador_pobreza";
+}
+
+function isExploradorRezago() {
+  return currentSourceId === "explorador_rezago";
+}
+
+function isExploradorMarginacion() {
+  return currentSourceId === "explorador_marginacion";
+}
+
+/** KPIs de Inicio en Explorador municipal (pobreza / rezago / marginación). */
+function isExploradorInicioKpi() {
+  return isExploradorPobreza() || isExploradorRezago() || isExploradorMarginacion();
 }
 
 function isIndicadorEdadMediana() {
@@ -293,6 +330,10 @@ function isIndicadorMolde() {
     isIndicadorInversionPublica() ||
     isIndicadorInstitucionesAdmin() ||
     isIndicadorHabitantesPorPolicia() ||
+    isIndicadorViviendasParticulares() ||
+    isExploradorPobreza() ||
+    isExploradorRezago() ||
+    isExploradorMarginacion() ||
     isIndicadorNacimientos() ||
     isIndicadorDefunciones() ||
     isIndicadorUnidadesMedicas()
@@ -306,7 +347,7 @@ function isNacionalMerge() {
 
 /** Fuentes con novedad por edición/fingerprint (no UPC de biblioteca). */
 function isEditionSource() {
-  return isAgeeml() || isDenue() || isClues() || isIndicadorMolde();
+  return isAgeeml() || isDenue() || isClues() || isIndicadorMolde() || isIterLocalidad() || isInvManzanas();
 }
 
 function iwUrl(path, extraQuery) {
@@ -680,6 +721,12 @@ function renderShell() {
                   <option value="mec_integracion_24_10">mec_integracion_24_10</option>
                   <option value="cngmd_est_org_rec">cngmd_est_org_rec</option>
                   <option value="cngmd_rec_huma_sp">cngmd_rec_huma_sp</option>
+                  <option value="cpv_iter_localidades">cpv_iter_localidades</option>
+                  <option value="cpv_iter_viviendas">cpv_iter_viviendas</option>
+                  <option value="coneval_pobreza_municipal">coneval_pobreza_municipal</option>
+                  <option value="coneval_rezago_municipal">coneval_rezago_municipal</option>
+                  <option value="conapo_marginacion_municipal">conapo_marginacion_municipal</option>
+                  <option value="inv_manzanas">inv_manzanas</option>
                 </select>
               </div>
               <div class="col-md-8">
@@ -1004,6 +1051,12 @@ function syncSourceChrome() {
   const indVital = isIndicadorVitalDual();
   const indDual = isIndicadorDualMold();
   const indMolde = isIndicadorMolde();
+  const iter = isIterLocalidad();
+  const viv = isIndicadorViviendasParticulares();
+  const pob = isExploradorPobreza();
+  const rez = isExploradorRezago();
+  const marg = isExploradorMarginacion();
+  const invMza = isInvManzanas();
   const nat = isNacionalMerge();
   const showCreciYears = indCreci || indVivh;
   const creciOlderWrap = document.getElementById("iwCreciYearsOlderWrap");
@@ -1012,7 +1065,11 @@ function syncSourceChrome() {
   if (creciNewerWrap) creciNewerWrap.hidden = !showCreciYears;
   const hint = document.getElementById("inegiWatcherSourceHintText");
   if (hint) {
-    if (indUm) {
+    if (iter) {
+      hint.innerHTML = `Tabla <strong>ITER por localidad</strong> (CPV): olfatea los censos y toma el latest con XLSX. Microdatos, <em>Principales resultados por localidad</em>, entidad de la instancia. Quita «Total de la Entidad», «Total del Municipio» y <code>MUN 000</code> / <code>LOC 0000</code>. El resto, con todas las columnas, reemplaza las filas de esa entidad en <code>geo.iter</code>. Antes deja una copia para rollback.`;
+    } else if (invMza) {
+      hint.innerHTML = `Shape <strong>Manzanas INV</strong>: Descarga masiva, pestaña INV, entidad de la instancia. Solo la fila <em>Manzanas</em> (no frentes ni SCINCE). Empaqueta <code>c_inv.zip</code> y reemplaza <code>geo.c_inv</code>. El visor INV y el análisis espacial leen esa tabla. El apply deja una versión en Data Refresh para rollback.`;
+    } else if (indUm) {
       hint.innerHTML = `Indicador <strong>Unidades médicas</strong> (CLUES): mismo XLSX DGIS que la capa espacial → filtro <code>cve_ent</code> + excluye <code>BAJA</code> → cuenta <code>CLAVE DE LA INS ADM</code> (IMSS, ISSSTE, SEMAR, IMB, SESA, SSA; Total=suma) → molde <code>socio_unidades_medicas</code> → Data Refresh + snapshot rollback.`;
     } else if (indEsc) {
       hint.innerHTML = `Indicador <strong>Grado promedio de escolaridad</strong> (CPV): olfatea latest → Educación EUM hoja <strong>14</strong> col N (entidades) + ITER entidad (<code>NOM_LOC</code>=Total del Municipio, <code>GRAPROES</code>) → moldes <code>socio_escolaridad</code> + <code>__nacional</code> → Data Refresh dual + ficha/fuente.`;
@@ -1042,6 +1099,14 @@ function syncSourceChrome() {
       hint.innerHTML = `Indicador <strong>Crecimiento</strong> (CPV): olfatea 3 censos → <strong>latest + prev + prev_prev</strong> → <code>dist_porc</code>, <code>creci_00_10</code>, <code>creci_10_20</code> (periodos editables) → <code>molde_socio_crecimiento.xlsx</code> → Data Refresh. Multi-estado: <code>{Abbr}</code> en CPV 2000 (p. ej. Gro).`;
     } else if (indVivh) {
       hint.innerHTML = `Indicador <strong>Participación vivh</strong> (CPV): olfatea 3 censos vivienda → <strong>latest + prev + prev_prev</strong> → <code>part_por_vivh</code>, <code>creci_viv_pp_prev</code>, <code>creci_viv_prev_latest</code> (periodos editables) → <code>molde_viv_participacion_vivh.xlsx</code> → Data Refresh. Multi-estado: <code>{Abbr}</code> en CPV 2000 (p. ej. Gro).`;
+    } else if (viv) {
+      hint.innerHTML = `<strong>Explorador municipal</strong> · viviendas particulares (ITER): entidad de la instancia, fila de total municipal (<code>LOC 0000</code>). <code>vivpar_hab</code> = <code>VIVPAR_HAB</code>. <code>tvivpar</code> = <code>TVIVPAR</code>. Llena el panel de Inicio. No guarda localidades ni el total de la entidad.`;
+    } else if (pob) {
+      hint.innerHTML = `<strong>Explorador municipal</strong> · población en pobreza: el CSV directo de datos.gob.mx responde 403, así que se consulta la API del mismo recurso (base completa). <code>clave_municipio</code> a 5 dígitos: entidad = 2 de la izquierda, municipio = 3 de la derecha. Se queda el año más reciente y <code>pobreza_poblacion</code> → <code>pob_pobre</code> de la entidad activa.`;
+    } else if (rez) {
+      hint.innerHTML = `<strong>Explorador municipal</strong> · rezago social: IRS municipal 2020 de datos.gob.mx. Misma API que pobreza (el CSV directo responde 403). <code>clave_municipio</code> a 5 dígitos. Columna <code>grs</code> → <code>grado_rezago_social</code> en <code>municipio_resumen</code>. No pisa superficie, región ni marginación.`;
+    } else if (marg) {
+      hint.innerHTML = `<strong>Explorador municipal</strong> · marginación: base municipal CONAPO (IMM). Olfatea la más reciente en la ficha de índices. <code>CVE_MUN</code> a 5 dígitos. Columna <code>GM_YYYY</code> → <code>grado_marginacion</code> en <code>municipio_resumen</code>. No pisa superficie, región ni rezago.`;
     } else if (indServ) {
       hint.innerHTML = `Indicador <strong>Servicios vivh</strong> (CPV): olfatea latest → descarga automática <strong>ITER</strong> entidad activa + nacional (<code>VPH_C_ELEC</code>/<code>VPH_AGUADV</code>/<code>VPH_DRENAJ</code> ÷ <code>VIVPARH_CV</code>; mismos % que OLAP Viviendas) → <code>molde_viv_servicios_vivh.xlsx</code> (mun + Nacional + Estatal) → Data Refresh. Sin upload.`;
     } else if (indPob) {
@@ -1068,7 +1133,19 @@ function syncSourceChrome() {
   const pkg = document.getElementById("inegiWatcherPackageBtn");
   const up = document.getElementById("inegiWatcherUploadWrap");
   if (probe) {
-    probe.textContent = indUm || clues
+    probe.textContent = viv
+      ? "Olfatear ITER viviendas"
+      : pob
+      ? "Olfatear pobreza"
+      : rez
+      ? "Olfatear rezago"
+      : marg
+      ? "Olfatear marginación"
+      : invMza
+      ? "Olfatear INV"
+      : iter
+      ? "Olfatear ITER"
+      : indUm || clues
       ? "Validar XLSX CLUES"
       : indNac
         ? "Olfatear microdatos ENR"
@@ -1099,7 +1176,13 @@ function syncSourceChrome() {
                     : rnc
                       ? "Validar RNC"
                       : "Validar URL ZIP";
-    probe.title = indUm || clues
+    probe.title = viv
+      ? "Dry-run: localiza el XLSX ITER de la entidad activa (Principales resultados por localidad)"
+      : invMza
+      ? "Dry-run: pestaña INV de Descarga masiva y localiza el SHP de manzanas de la entidad activa"
+      : iter
+      ? "Dry-run: menú CPV, todos los censos, y localiza el XLSX ITER de la entidad activa"
+      : indUm || clues
       ? "Scrape ficha DGIS + HEAD del XLSX ESTABLECIMIENTO_SALUD_*.xlsx"
       : indNac
         ? "Dry-run: listado microdatos ENR + banner Publicación reciente"
@@ -1144,7 +1227,19 @@ function syncSourceChrome() {
                               : "HEAD/probe del ZIP estatal del latest canónico";
   }
   if (dl) {
-    dl.textContent = indUm || clues
+    dl.textContent = viv
+      ? "Descargar ITER viviendas"
+      : pob
+      ? "Descargar CSV pobreza"
+      : rez
+      ? "Descargar CSV rezago"
+      : marg
+      ? "Descargar IMM marginación"
+      : invMza
+      ? "Descargar manzanas SHP"
+      : iter
+      ? "Descargar ITER XLSX"
+      : indUm || clues
       ? "Descargar XLSX CLUES"
       : indNac
         ? "Descargar ENR latest"
@@ -1187,7 +1282,13 @@ function syncSourceChrome() {
                             : rnc
                               ? "Descargar RNC GPKG/ZIP"
                               : "Descargar ZIP staging";
-    dl.title = indUm || clues
+    dl.title = viv
+      ? "Descarga el XLSX ITER de la entidad activa. El molde se queda con el total municipal."
+      : invMza
+      ? "Descarga el SHP de manzanas INV de la entidad activa, con barra de progreso"
+      : iter
+      ? "Descarga el ZIP XLSX de Principales resultados por localidad de la entidad activa, con barra de progreso"
+      : indUm || clues
       ? "Descarga XLSX nacional DGIS (~26 MB) a staging (compartido con capa c_clues)"
       : indNac
         ? "Descarga ZIP DBF nacional de microdatos ENR (latest) a staging"
@@ -1234,10 +1335,22 @@ function syncSourceChrome() {
                                 : "Descarga el ZIP estatal a staging (progreso en vivo)";
   }
   if (inv) {
-    inv.hidden = ageeml || denue || nat || clues || rnc || indMolde;
+    inv.hidden = ageeml || denue || nat || clues || rnc || indMolde || iter || invMza;
   }
   if (pkg) {
-    pkg.textContent = indUm
+    pkg.textContent = viv
+      ? "Armar molde viviendas"
+      : pob
+      ? "Armar molde pobreza"
+      : rez
+      ? "Armar molde rezago"
+      : marg
+      ? "Armar molde marginación"
+      : invMza
+      ? "Empaquetar c_inv"
+      : iter
+      ? "Armar localidades ITER"
+      : indUm
       ? "Armar molde unidades médicas"
       : indEsc
         ? "Armar moldes escolaridad"
@@ -1284,7 +1397,19 @@ function syncSourceChrome() {
                                 : rnc
                                   ? "Empaquetar c_rnc"
                                   : "Empaquetar bandeja";
-    pkg.title = indUm
+    pkg.title = viv
+      ? "ITER → totales municipales → molde home_kpi_viviendas (vivpar_hab, tvivpar)"
+      : pob
+      ? "CSV nacional → año más reciente → molde home_kpi_pobreza (pob_pobre)"
+      : rez
+      ? "CSV nacional IRS 2020 → grs → grado_rezago_social en municipio_resumen"
+      : marg
+      ? "IMM nacional CONAPO → GM_YYYY → grado_marginacion en municipio_resumen"
+      : invMza
+      ? "ZIP de manzanas → c_inv.zip (todos los atributos del shape)"
+      : iter
+      ? "XLSX → quita totales → CSV de localidades (todas las columnas, claves a 2/3/4/9 dígitos)"
+      : indUm
       ? "XLSX CLUES → conteo INS ADM → molde_socio_unidades_medicas.xlsx"
       : indEsc
         ? "Educación hoja 14 + ITER GRAPROES → molde_socio_escolaridad.xlsx + __nacional"
@@ -1356,7 +1481,9 @@ function syncSourceChrome() {
   }
   const colId = document.getElementById("inegiWatcherItemsColId");
   if (colId) {
-    colId.textContent = indInst || indHab
+    colId.textContent = iter
+      ? "Censo"
+      : indInst || indHab
       ? "Programa"
       : indInv
         ? "Integración"
@@ -1370,26 +1497,42 @@ function syncSourceChrome() {
   if (colEd) colEd.textContent = indInv || indInst || indHab ? "Dato" : "Edición";
   const delBtn = document.getElementById("inegiWatcherDeliverBtn");
   if (delBtn) {
-    delBtn.textContent = indMolde
-      ? "Aplicar indicador (Data Refresh)"
-      : "Aplicar a AMIGO (completo)";
-    delBtn.title = indMolde
-      ? "Data Refresh indicadores: prepare + apply del molde"
-      : "Prepare + apply por capa + bootstrap Martin (reconcile_all)";
+    delBtn.textContent = iter
+      ? "Aplicar geo.iter"
+      : isExploradorInicioKpi()
+        ? "Aplicar a municipio_resumen"
+      : indMolde
+        ? "Aplicar indicador (Data Refresh)"
+        : "Aplicar a AMIGO (completo)";
+    delBtn.title = iter
+      ? "Reemplaza las localidades de la entidad en geo.iter y guarda copia para rollback"
+      : isExploradorMarginacion()
+        ? "Escribe grado_marginacion en municipio_resumen (solo esa columna)"
+      : isExploradorRezago()
+        ? "Escribe grado_rezago_social en municipio_resumen (solo esa columna)"
+      : isExploradorPobreza()
+        ? "Data Refresh del molde home_kpi_pobreza (pob_pobre)"
+      : indMolde
+        ? "Data Refresh indicadores: prepare + apply del molde"
+        : "Prepare + apply por capa + bootstrap Martin (reconcile_all)";
   }
   const xlsxBtn = document.getElementById("inegiWatcherPackageXlsxBtn");
   const xlsxNatBtn = document.getElementById("inegiWatcherPackageXlsxNacionalBtn");
   if (xlsxBtn) {
-    xlsxBtn.textContent = indDual
-      ? "Descargar molde municipal"
-      : indMolde
-        ? "Descargar molde"
-        : "Descargar XLSX empaquetado";
-    xlsxBtn.title = indDual
-      ? "Molde municipal (entidad activa). El nacional está en el botón azul al lado."
-      : indMolde
-        ? "Descarga el molde XLSX del paquete (solo lectura)"
-        : "Descarga atributos del paquete empaquetado como XLSX (solo lectura; no altera ZIPs ni entra en Correr todo)";
+    xlsxBtn.textContent = iter
+      ? "Descargar localidades XLSX"
+      : indDual
+        ? "Descargar molde municipal"
+        : indMolde
+          ? "Descargar molde"
+          : "Descargar XLSX empaquetado";
+    xlsxBtn.title = iter
+      ? "Excel de las localidades ya filtradas (no es el archivo original de INEGI)"
+      : indDual
+        ? "Molde municipal (entidad activa). El nacional está en el botón azul al lado."
+        : indMolde
+          ? "Descarga el molde XLSX del paquete (solo lectura)"
+          : "Descarga atributos del paquete empaquetado como XLSX (solo lectura; no altera ZIPs ni entra en Correr todo)";
   }
   if (xlsxNatBtn) {
     xlsxNatBtn.hidden = !indDual;
@@ -1405,42 +1548,76 @@ function syncSourceChrome() {
   }
 }
 
+function _latestFromPayload(data, runResult) {
+  const preview = data?.last_run?.items_preview;
+  const fromPreview =
+    Array.isArray(preview) && preview.length && typeof preview[0] === "object"
+      ? preview[0]
+      : null;
+  return (
+    runResult?.comparison?.latest ||
+    runResult?.latest ||
+    data?.last_run?.latest ||
+    data?.last_run?.comparison?.latest ||
+    data?.health?.latest_detected ||
+    data?.comparison?.latest ||
+    data?.latest ||
+    fromPreview ||
+    null
+  );
+}
+
 function renderCompare(data, runResult) {
   const body = document.getElementById("inegiWatcherCompareBody");
   if (!body) return;
   const known = data?.last_known || runResult?.last_known || {};
-  const latest =
-    runResult?.comparison?.latest ||
-    data?.last_run?.latest ||
-    data?.health?.latest_detected ||
-    null;
+  const latest = _latestFromPayload(data, runResult);
   const ageeml = isAgeeml();
   const denue = isDenue();
   const editionSrc = isEditionSource();
   const indMolde = isIndicadorMolde();
-  // Indicadores CPV: fingerprint en edition/upc (no usar corte si es etiqueta legible).
-  const knownKey = indMolde
-    ? String(known.edition || known.upc || known.corte || "").trim()
-    : editionSrc
-      ? String(known.corte || known.edition || known.upc || "").trim()
-      : String(known.upc || "").trim();
-  const latestKey = indMolde
-    ? String(latest?.edition || latest?.upc || latest?.corte || "").trim()
-    : editionSrc
-      ? String(latest?.corte || latest?.edition || latest?.upc || "").trim()
-      : String(latest?.upc || "").trim();
+  const expKpi = isExploradorInicioKpi();
+  // Explorador Inicio: fingerprint real (UPC). CPV moldes: edition/upc.
+  const knownKey = expKpi
+    ? String(known.upc || known.edition || known.corte || "").trim()
+    : indMolde
+      ? String(known.edition || known.upc || known.corte || "").trim()
+      : editionSrc
+        ? String(known.corte || known.edition || known.upc || "").trim()
+        : String(known.upc || "").trim();
+  const latestKey = expKpi
+    ? String(latest?.upc || latest?.edition || latest?.corte || "").trim()
+    : indMolde
+      ? String(latest?.edition || latest?.upc || latest?.corte || "").trim()
+      : editionSrc
+        ? String(latest?.corte || latest?.edition || latest?.upc || "").trim()
+        : String(latest?.upc || "").trim();
   const isNew =
     Boolean(knownKey && latestKey)
       ? knownKey !== latestKey
-      : Boolean(runResult?.comparison?.is_new ?? data?.last_run?.is_new);
+      : Boolean(
+          runResult?.comparison?.is_new ??
+            data?.last_run?.is_new ??
+            data?.last_run?.comparison?.is_new
+        );
   const deliver =
     runResult?.last_deliver || data?.last_deliver || lastDeliverSummary || null;
-  const deliverUpc = String(deliver?.upc || deliver?.edition || "").trim();
+  const deliverUpc = String(
+    deliver?.upc || deliver?.edition || deliver?.periodo || ""
+  ).trim();
   const deliverOk =
     deliver &&
     ["delivered", "ok", "success"].includes(String(deliver.status || "").toLowerCase());
   const deliverMatches =
-    Boolean(deliverOk && knownKey && deliverUpc && deliverUpc === knownKey);
+    Boolean(
+      deliverOk &&
+        knownKey &&
+        deliverUpc &&
+        (deliverUpc === knownKey ||
+          deliverUpc === String(known.edition || "").trim() ||
+          deliverUpc === String(known.periodo || "").trim())
+    );
+  const upserted = deliver?.upserted != null ? Number(deliver.upserted) : null;
 
   let syncBanner = "";
   if (!latestKey) {
@@ -1450,20 +1627,23 @@ function renderCompare(data, runResult) {
         : denue
           ? "Sin ZIP DENUE sondeado."
           : indMolde
-            ? "Sin fingerprint CPV detectado (ejecute dry-run)."
+            ? "Sin fingerprint detectado (ejecute dry-run)."
             : "Sin latest canónico para comparar."
     }</div>`;
   } else if (!knownKey) {
     syncBanner = `<div class="alert alert-warning py-2 px-2 mb-3" role="status">Aún no hay <code>last_known</code>. Acepte el latest o corra una entrega para fijar la edición de AMIGO.</div>`;
   } else if (isNew) {
-    syncBanner = `<div class="alert alert-warning py-2 px-2 mb-3" role="status"><strong>Hay una edición más reciente en INEGI</strong> que aún no está como conocida/aplicada en AMIGO (${
-      editionSrc ? "edición/fingerprint distinto" : "UPC distinto"
+    syncBanner = `<div class="alert alert-warning py-2 px-2 mb-3" role="status"><strong>Hay una edición más reciente</strong> que aún no está como conocida/aplicada en AMIGO (${
+      expKpi || editionSrc ? "edición/fingerprint distinto" : "UPC distinto"
     }).</div>`;
+  } else if (deliverMatches) {
+    const nNote =
+      upserted != null && !Number.isNaN(upserted)
+        ? ` (${upserted} municipios).`
+        : ".";
+    syncBanner = `<div class="alert alert-success py-2 px-2 mb-3" role="status"><strong>Ya aplicado en AMIGO</strong> para esta edición${nNote} El aviso no bloquea: si necesita repetir, use <em>Armar molde</em> y luego <em>Aplicar</em>, o <em>Correr todo</em>.</div>`;
   } else {
-    const deliverNote = deliverMatches
-      ? " Hay entrega registrada para esta misma edición."
-      : "";
-    syncBanner = `<div class="alert alert-success py-2 px-2 mb-3" role="status"><strong>AMIGO ya cuenta con la versión más reciente</strong> publicada en INEGI (latest = <code>last_known</code>).${deliverNote} No hace falta volver a aplicar.</div>`;
+    syncBanner = `<div class="alert alert-success py-2 px-2 mb-3" role="status"><strong>AMIGO ya cuenta con la versión más reciente</strong> (latest = <code>last_known</code>). Puede aplicar de nuevo si lo necesita.</div>`;
   }
 
   const knownLine = ageeml
@@ -1765,7 +1945,15 @@ function renderDownload(data, actionResult) {
                     ? "socio_defunciones (+ nacional)"
                     : isIndicadorUnidadesMedicas()
                       ? "socio_unidades_medicas"
-                      : "socio_poblacion";
+                      : isExploradorPobreza()
+                        ? "home_kpi_pobreza"
+                        : isExploradorRezago()
+                          ? "municipio_resumen (grado_rezago_social)"
+                        : isExploradorMarginacion()
+                          ? "municipio_resumen (grado_marginacion)"
+                        : isIndicadorViviendasParticulares()
+                          ? "home_kpi_viviendas"
+                          : "socio_poblacion";
       const moldYears =
         isIndicadorEscolaridad() ||
         isIndicadorAnalfabetismo() ||
@@ -1777,11 +1965,18 @@ function renderDownload(data, actionResult) {
         isIndicadorInstitucionesAdmin() ||
         isIndicadorHabitantesPorPolicia() ||
         isIndicadorEdadMediana() ||
-        isIndicadorServiciosVivh()
+        isIndicadorServiciosVivh() ||
+        isExploradorMarginacion()
         ? "latest"
         : isIndicadorCrecimiento() || isIndicadorParticipacionVivh()
           ? "latest+prev+prev_prev"
-          : "latest+prev";
+          : isExploradorPobreza()
+            ? "año más reciente"
+            : isExploradorRezago()
+              ? "2020"
+            : isIndicadorViviendasParticulares()
+              ? "latest"
+              : "latest+prev";
       const dlHint = isIndicadorEscolaridad()
         ? "Descargar Educación + ITER"
         : isIndicadorAnalfabetismo()
@@ -1806,7 +2001,15 @@ function renderDownload(data, actionResult) {
             ? "Descargar CPV latest"
             : isIndicadorCrecimiento() || isIndicadorParticipacionVivh()
               ? "Descargar CPV triple"
-              : "Descargar CPV latest+prev";
+              : isExploradorPobreza()
+                ? "Descargar CSV pobreza"
+                : isExploradorRezago()
+                  ? "Descargar CSV rezago"
+                : isExploradorMarginacion()
+                  ? "Descargar IMM marginación"
+                : isIndicadorViviendasParticulares()
+                  ? "Descargar ITER viviendas"
+                  : "Descargar CPV latest+prev";
       detailHtml = `
         <div class="mt-2">Destino: molde <code>${moldTpl}</code> · ${moldYears}${
           isIndicadorCaracteristicasEconomicas()
@@ -1823,7 +2026,15 @@ function renderDownload(data, actionResult) {
               ? " CNGMD · Recursos humanos + censo de población"
             : isIndicadorServiciosVivh()
               ? " CPV · ITER entidad+nacional"
-              : " CPV"
+              : isExploradorPobreza()
+                ? " CONEVAL · CSV nacional, filtro de la entidad activa"
+                : isExploradorRezago()
+                  ? " CONEVAL · IRS 2020, solo grado_rezago_social"
+                : isExploradorMarginacion()
+                  ? " CONAPO · IMM municipal, solo grado_marginacion"
+                : isIndicadorViviendasParticulares()
+                  ? " CPV · ITER municipal"
+                  : " CPV"
         }</div>
         ${
           fileRows
@@ -2541,6 +2752,15 @@ async function runInventory() {
 
 function packageXlsxActionsHtml(packageId) {
   const pid = packageId ? String(packageId) : "";
+  if (isIterLocalidad()) {
+    return `
+    <div class="border rounded px-2 py-2 mt-2 bg-light">
+      <div class="fw-semibold small mb-1">Descargar localidades (XLSX)</div>
+      <div class="text-muted small mb-2">Copia de las localidades ya filtradas. Las claves salen como texto.</div>
+      <button type="button" class="btn btn-sm btn-outline-dark" data-iw-xlsx-pkg="${esc(pid)}">Descargar localidades XLSX</button>
+      <div class="text-muted small mt-1" data-iw-xlsx-hint></div>
+    </div>`;
+  }
   const indMolde = isIndicadorMolde();
   const indDual = isIndicadorDualMold();
   const moldStem = isIndicadorNacimientos()
@@ -2592,6 +2812,14 @@ function packageXlsxActionsHtml(packageId) {
           ? "molde_gov_instituciones_admin_publica.xlsx"
         : isIndicadorHabitantesPorPolicia()
           ? "molde_gov_habitantes_por_policia.xlsx"
+        : isIndicadorViviendasParticulares()
+          ? "molde_home_kpi_viviendas.xlsx"
+        : isExploradorPobreza()
+          ? "molde_home_kpi_pobreza.xlsx"
+        : isExploradorRezago()
+          ? "molde_municipio_resumen_rezago.xlsx"
+        : isExploradorMarginacion()
+          ? "molde_municipio_resumen_marginacion.xlsx"
         : isIndicadorCrecimiento()
           ? "molde_socio_crecimiento.xlsx"
           : "molde_socio_poblacion.xlsx";
@@ -2635,7 +2863,9 @@ function packageXlsxActionsHtml(packageId) {
             )}</code>). Archivo: <code>${moldStem}[__nacional].xlsx</code>.`
           : indMolde
             ? `Copia de ${moldName} · no altera el paquete · fuera de «Correr todo»`
-            : "Atributos del SHP empaquetado · no modifica ZIPs · fuera de «Correr todo»"
+            : isInvManzanas()
+              ? "Todas las variables del shape, sin recortar columnas. La primera descarga arma el Excel; un clic basta."
+              : "Atributos del SHP empaquetado · no modifica ZIPs · fuera de «Correr todo»"
       }</div>
       <div class="d-flex flex-wrap gap-2">
         ${dualVital}
@@ -2815,9 +3045,15 @@ function renderPackageResult(data) {
     <div class="mt-2">
       <button type="button" class="btn btn-sm btn-success" id="inegiWatcherDeliverFromPkgBtn">
         ${
-          isIndicadorMolde()
-            ? "Aplicar indicador (Data Refresh)"
-            : "Aplicar a AMIGO (completo)"
+          isInvManzanas()
+            ? "Aplicar geo.c_inv"
+            : isIterLocalidad()
+            ? "Aplicar geo.iter"
+            : isExploradorInicioKpi()
+              ? "Aplicar a municipio_resumen"
+            : isIndicadorMolde()
+              ? "Aplicar indicador (Data Refresh)"
+              : "Aplicar a AMIGO (completo)"
         }
       </button>
       <div class="text-muted small mt-1">${
@@ -2843,6 +3079,16 @@ function renderPackageResult(data) {
                   ? "Data Refresh: molde municipal + Nacional (00000) + Estatal (CVE_MUN 000)."
                 : isIndicadorHabitantesPorPolicia()
                   ? "Data Refresh: molde municipal (pob_tot, pol_prev, habxpol). Sin policías, habxpol = población."
+                : isExploradorPobreza()
+                  ? "Escribe pob_pobre (panel Inicio)."
+                : isExploradorRezago()
+                  ? "Escribe solo grado_rezago_social en municipio_resumen."
+                : isExploradorMarginacion()
+                  ? "Escribe solo grado_marginacion en municipio_resumen."
+                : isInvManzanas()
+                  ? "Reemplaza geo.c_inv y regenera las vistas del visor INV. Rollback en Data Refresh."
+                : isIterLocalidad()
+                  ? "Reemplaza las localidades de la entidad en geo.iter. Rollback en Data Refresh."
                 : isIndicadorMolde()
                   ? "Data Refresh indicadores: prepare + apply del molde."
                   : "Prepare → apply por capa → bootstrap Martin (vistas/índices)."
@@ -2956,9 +3202,13 @@ function renderPipelineProgress(progress, actionResult) {
         <div class="progress-bar bg-success" style="width:100%"></div>
       </div>
       <div class="small text-muted">${
-        isIndicadorMolde()
-          ? "Indicador: dry-run → CPV → molde → Data Refresh (sin capas SHP / Martin)."
-          : "Dry-run → download → package → apply → cleanup."
+        isInvManzanas()
+          ? "INV: dry-run → SHP de manzanas de la entidad → c_inv.zip → geo.c_inv (con versión para rollback)."
+          : isIterLocalidad()
+          ? "ITER: dry-run → XLSX de la entidad → localidades → geo.iter (con copia para rollback)."
+          : isIndicadorMolde()
+            ? "Indicador: dry-run → CPV → molde → Data Refresh (sin capas SHP / Martin)."
+            : "Dry-run → download → package → apply → cleanup."
       }</div>
       ${stepLine ? `<div class="small text-muted mt-1 text-break">${esc(stepLine)}</div>` : ""}
       ${pipeWarnings}`;
@@ -3015,7 +3265,15 @@ async function runFullPipelineUi() {
   stopDeliverPoll();
   stopPipelinePoll();
   const ok = window.confirm(
-    isIndicadorEscolaridad()
+    isInvManzanas()
+      ? "¿Correr TODO el pipe de manzanas INV?\n\n" +
+          "dry-run Descarga masiva → SHP de manzanas de la entidad activa → c_inv.zip → geo.c_inv.\n" +
+          "Deja una versión de la tabla para rollback. No baja frentes ni SCINCE."
+      : isIterLocalidad()
+      ? "¿Correr TODO el pipe de ITER por localidad?\n\n" +
+          "dry-run CPV → XLSX de la entidad activa → quitar totales → reemplazar geo.iter.\n" +
+          "Deja una copia de la tabla para rollback."
+      : isIndicadorEscolaridad()
       ? "¿Correr TODO el pipe de Escolaridad?\n\n" +
           "dry-run CPV → Educación EUM + ITER entidad → moldes socio_escolaridad (+ nacional) → Data Refresh dual.\n" +
           "Escribe en indicadores (AMIGO)."
@@ -3083,7 +3341,23 @@ async function runFullPipelineUi() {
                   ? "¿Correr TODO el pipe de Unidades médicas?\n\n" +
                       "dry-run CLUES → XLSX → molde socio_unidades_medicas → Data Refresh.\n" +
                       "Escribe en indicadores (AMIGO)."
-                  : "¿Correr TODO el pipe?\n\n" +
+                  : isIndicadorViviendasParticulares()
+                    ? "¿Correr TODO el pipe de Viviendas particulares?\n\n" +
+                        "dry-run CPV → ITER de la entidad activa → totales municipales (VIVPAR_HAB y TVIVPAR) → molde home_kpi_viviendas → Data Refresh.\n" +
+                        "Escribe en el panel Inicio."
+                    : isExploradorPobreza()
+                    ? "¿Correr TODO el pipe de Población en pobreza?\n\n" +
+                        "CSV completo de datos.gob.mx → año más reciente → pobreza_poblacion de la entidad activa → molde home_kpi_pobreza → Data Refresh.\n" +
+                        "Escribe en el panel Inicio."
+                    : isExploradorRezago()
+                    ? "¿Correr TODO el pipe de Rezago social?\n\n" +
+                        "CSV IRS municipal 2020 de datos.gob.mx → grs de la entidad activa → grado_rezago_social en municipio_resumen.\n" +
+                        "No pisa superficie, región ni marginación."
+                    : isExploradorMarginacion()
+                    ? "¿Correr TODO el pipe de Marginación?\n\n" +
+                        "Base municipal CONAPO (IMM) más reciente → GM_YYYY de la entidad activa → grado_marginacion en municipio_resumen.\n" +
+                        "No pisa superficie, región ni rezago social."
+                    : "¿Correr TODO el pipe?\n\n" +
                       "dry-run → descargar ZIP → inventariar → empaquetar → apply+bootstrap → limpieza staging.\n" +
                       "Escribe en AMIGO operativo."
   );
@@ -3135,9 +3409,28 @@ async function runDeliver({ packageId } = {}) {
   stopDeliverPoll();
   stopPipelinePoll();
   const ok = window.confirm(
-    "¿Aplicar el paquete local a AMIGO operativo?\n\n" +
-      "Por cada capa: prepare (comparar) → apply (swap+índices) → al final bootstrap Martin (vistas).\n" +
-      "Esto escribe en PostGIS. No se puede deshacer desde aquí."
+    isInvManzanas()
+      ? "¿Reemplazar geo.c_inv con las manzanas del paquete?\n\n" +
+          "Es el shape de la entidad activa. El visor INV y el análisis espacial leen esa tabla.\n" +
+          "Antes se guarda una versión. El rollback está en Data Refresh."
+      : isIterLocalidad()
+      ? "¿Reemplazar las localidades de la entidad activa en geo.iter?\n\n" +
+          "Se borran solo las filas de esa entidad y se cargan las del paquete.\n" +
+          "Antes se guarda una copia. El rollback está en las versiones de Data Refresh."
+      : isExploradorMarginacion()
+        ? "¿Aplicar grado_marginacion a municipio_resumen?\n\n" +
+            "Solo escribe esa columna. No toca superficie, región ni rezago.\n" +
+            "Si ya se aplicó esta edición, se vuelve a escribir igual."
+      : isExploradorRezago()
+        ? "¿Aplicar grado_rezago_social a municipio_resumen?\n\n" +
+            "Solo escribe esa columna. No toca superficie, región ni marginación.\n" +
+            "Si ya se aplicó esta edición, se vuelve a escribir igual."
+      : isExploradorPobreza()
+        ? "¿Aplicar pob_pobre al panel de Inicio?\n\n" +
+            "Data Refresh del molde home_kpi_pobreza de la entidad activa."
+      : "¿Aplicar el paquete local a AMIGO operativo?\n\n" +
+          "Por cada capa: prepare (comparar) → apply (swap+índices) → al final bootstrap Martin (vistas).\n" +
+          "Esto escribe en PostGIS. No se puede deshacer desde aquí."
   );
   if (!ok) return;
   const body = document.getElementById("inegiWatcherDownloadBody");
@@ -3682,6 +3975,12 @@ async function saveProfile(ev) {
       if (isIndicadorInversionPublica()) return v || "mec_integracion_24_10";
       if (isIndicadorInstitucionesAdmin()) return v || "cngmd_est_org_rec";
       if (isIndicadorHabitantesPorPolicia()) return v || "cngmd_rec_huma_sp";
+      if (isIndicadorViviendasParticulares()) return v || "cpv_iter_viviendas";
+      if (isExploradorPobreza()) return v || "coneval_pobreza_municipal";
+      if (isExploradorRezago()) return v || "coneval_rezago_municipal";
+      if (isExploradorMarginacion()) return v || "conapo_marginacion_municipal";
+      if (isIterLocalidad()) return v || "cpv_iter_localidades";
+      if (isInvManzanas()) return v || "inv_manzanas";
       if (isIndicadorEdadMediana()) return v || "cpv_years_latest";
       if (isIndicadorCrecimiento() || isIndicadorParticipacionVivh())
         return v || "cpv_years_triple";
@@ -3825,7 +4124,7 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
   document.getElementById("inegiWatcherProbeBtn")?.addEventListener("click", () => {
     // CPV/ENR/EDR/UM: dry-run de fuente (no HEAD de ZIP Marco).
     // CLUES espacial: también dry-run scrape DGIS (no validar ZIP estatal).
-    if (isIndicadorMolde() || isClues()) {
+    if (isIndicadorMolde() || isClues() || isIterLocalidad() || isInvManzanas()) {
       void runDryRun(false);
       return;
     }
@@ -3949,6 +4248,62 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
         await refreshPanel();
         return;
       }
+      if (isIndicadorViviendasParticulares()) {
+        if (
+          !window.confirm(
+            "¿Descargar el ITER de la entidad activa?\n" +
+              "Origen: microdatos CPV, Principales resultados por localidad.\n" +
+              "El molde se queda con el total municipal: vivpar_hab y tvivpar."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isExploradorPobreza()) {
+        if (
+          !window.confirm(
+            "¿Traer la base completa de pobreza municipal por la API de datos.gob.mx?\n" +
+              "El archivo CSV directo responde 403. La API entrega el mismo recurso, sin token.\n" +
+              "Al armar se deja el año más reciente y pobreza_poblacion de la entidad activa."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isExploradorRezago()) {
+        if (
+          !window.confirm(
+            "¿Traer el índice de rezago social municipal 2020 por la API de datos.gob.mx?\n" +
+              "El archivo CSV directo responde 403. La API entrega el mismo recurso, sin token.\n" +
+              "Al armar se deja grs (grado) de la entidad activa en municipio_resumen."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isExploradorMarginacion()) {
+        if (
+          !window.confirm(
+            "¿Descargar la base municipal de marginación más reciente (CONAPO)?\n" +
+              "Origen: ficha de índices de marginación. Archivo IMM_YYYY.xls nacional.\n" +
+              "Al armar se deja GM_YYYY (grado) de la entidad activa en municipio_resumen."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
       if (isIndicadorHabitantesPorPolicia()) {
         if (
           !window.confirm(
@@ -4055,6 +4410,34 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
             "¿Descargar microdatos EDR latest (ZIP DBF nacional) a staging?\n" +
               "Origen: programas/edr microdatos (tipodocto=4, idBiinegi=3358).\n" +
               "Luego arme moldes socio_defunciones (+ nacional) y aplique en Data Refresh."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isInvManzanas()) {
+        if (
+          !window.confirm(
+            "¿Descargar el shape de manzanas INV de la entidad activa?\n" +
+              "Origen: Descarga masiva, pestaña INV, fila Manzanas.\n" +
+              "Luego empaquete c_inv y aplique a geo.c_inv."
+          )
+        ) {
+          return;
+        }
+        await runDownload({ dryRun: false, force: false });
+        await refreshPanel();
+        return;
+      }
+      if (isIterLocalidad()) {
+        if (
+          !window.confirm(
+            "¿Descargar el ITER por localidad (XLSX) de la entidad activa?\n" +
+              "Origen: microdatos CPV, Principales resultados por localidad.\n" +
+              "Luego arme las localidades y aplique a geo.iter."
           )
         ) {
           return;
