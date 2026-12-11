@@ -130,6 +130,8 @@ function payload() {
     admin_username: document.getElementById("nodoAdminUser").value.trim(),
     admin_password: document.getElementById("nodoAdminPass").value,
     admin_display_name: document.getElementById("nodoAdminDisplay").value.trim(),
+    seed_watchers: document.getElementById("nodoSeedWatchers")?.checked !== false,
+    seed_kit_base: document.getElementById("nodoSeedKitBase")?.checked !== false,
   };
 }
 

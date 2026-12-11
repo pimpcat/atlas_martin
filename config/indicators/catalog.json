@@ -104,8 +104,8 @@
           "bottom5"
         ],
         "bar_metrics": [
-          "pob_tot",
-          "pob_tot_2010"
+          "pob_tot_2010",
+          "pob_tot"
         ],
         "title": "Población total por municipios seleccionados 2010 y 2020",
         "footer": "Fuente: INEGI. Censos de Población y Vivienda 2010 y 2020. Tabulados del cuestionario básico. Población 2.",

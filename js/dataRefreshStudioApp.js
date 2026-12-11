@@ -926,12 +926,11 @@ async function loadVersions() {
     host.innerHTML = `${syncDiag}
       <div class="alert alert-warning py-2 px-2 small mb-2">
         <strong>Sin versiones restaurables en el catálogo.</strong><br/>
-        Backups detectados en geo: ${escapeHtml(String(sync.found ?? "—"))}.
-        Reinicie el API si acaba de desplegar el fix, luego pulse
-        <em>Sincronizar backups huérfanos</em>.
+        Copias detectadas (dr_versiones / geo legacy): ${escapeHtml(String(sync.found ?? "—"))}.
+        Pulse <em>Sincronizar versiones sin registrar</em>.
       </div>
       <button type="button" class="btn btn-outline-primary btn-sm" id="drVersionsSyncBtn">
-        Sincronizar backups huérfanos
+        Sincronizar versiones sin registrar
       </button>`;
     $("drVersionsSyncBtn")?.addEventListener("click", () => void syncVersionsNow());
     return;
@@ -956,7 +955,7 @@ async function loadVersions() {
           <div>
             <div>${kindBadge}<code>${escapeHtml(qual)}</code> · ${escapeHtml(when)}</div>
             <div class="text-muted">${escapeHtml(rows)} · <code>${escapeHtml(
-          v.backup_table || ""
+          `${v.backup_schema ? `${v.backup_schema}.` : ""}${v.backup_table || ""}`
         )}</code></div>
           </div>
           <button type="button" class="btn btn-outline-warning btn-sm flex-shrink-0" data-restore="${
@@ -1002,7 +1001,7 @@ async function syncVersionsNow() {
 async function pruneVersionsNow() {
   if (_busy) return;
   const ok = window.confirm(
-    "¿Depurar versiones? Se conservan como máximo 3 por tabla y se eliminan backups huérfanos en geo."
+    "¿Depurar versiones? Se conservan como máximo 3 por tabla y se eliminan copias sin registrar."
   );
   if (!ok) return;
   const host = $("drVersionsList");
@@ -1039,7 +1038,13 @@ async function restoreVersion(versionId) {
     if (!res?.ok) {
       throw new Error(data?.detail?.message || "No se pudo restaurar");
     }
-    setMsg($("drApplyMsg"), "Versión restaurada.", true);
+    setMsg(
+      $("drApplyMsg"),
+      data?.needs_reconcile
+        ? "Versión restaurada. Algunas vistas publicadas cambiaron de forma: ejecute el reconcile de Martin."
+        : "Versión restaurada.",
+      true
+    );
     await loadVersions();
     await loadJobs();
   } catch (err) {

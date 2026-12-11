@@ -365,6 +365,93 @@ function iwFetch(path, opts, extraQuery) {
   return adminFetch(iwUrl(path, extraQuery), opts);
 }
 
+let runAllTimer = null;
+
+function renderRunAll(data) {
+  const el = document.getElementById("inegiWatcherRunAllStatus");
+  const btn = document.getElementById("inegiWatcherRunAllBtn");
+  if (!el) return;
+  const st = String(data?.status || "idle");
+  const running = st === "running" || st === "run_all_started" || st === "run_all_in_progress";
+  if (btn) {
+    btn.disabled = running;
+    btn.textContent = running ? "Corriendo instancia…" : "Correr todo (instancia)";
+  }
+  if (st === "idle") {
+    el.textContent = "";
+    return;
+  }
+  const ent = data?.cve_ent ? ` · entidad ${data.cve_ent}` : "";
+  const done = `${data?.done ?? 0}/${data?.total ?? 0}`;
+  if (running) {
+    const t0 = Date.parse(data?.current_started_at || "");
+    const mins = Number.isFinite(t0) ? Math.max(0, Math.floor((Date.now() - t0) / 60000)) : null;
+    const since = mins === null ? "" : ` (${mins} min)`;
+    const here = data?.current && data.current === currentSourceId;
+    el.textContent = `Instancia${ent}: ${done}${data?.current ? ` · ${data.current}${since}` : ""}${
+      here ? " · avance abajo" : " · abra esa pestaña para ver su avance"
+    }`;
+    if (here && !pipelinePollTimer) startPipelinePoll();
+    return;
+  }
+  if (st === "interrupted") {
+    el.textContent = `Instancia${ent}: interrumpida en ${done} (la API se reinició). Vuelva a pulsar «Correr todo (instancia)».`;
+    return;
+  }
+  const failed = Array.isArray(data?.failed) ? data.failed : [];
+  const results = Array.isArray(data?.results) ? data.results : [];
+  const head = failed.length
+    ? `Instancia${ent}: terminó ${done} · con error: ${failed.join(", ")}`
+    : `Instancia${ent}: terminó ${done} sin errores`;
+  if (!results.length) {
+    el.textContent = head;
+    return;
+  }
+  const LABEL = { pipeline_done: "aplicado", up_to_date: "sin novedad", error: "error" };
+  const rows = results
+    .map((r) => {
+      const cls = !r.ok ? "text-danger" : r.status === "pipeline_done" ? "text-success" : "text-muted";
+      return `<li class="${cls}"><code>${esc(r.source_id)}</code> · ${esc(LABEL[r.status] || r.status)}${
+        r.message ? ` — ${esc(String(r.message).slice(0, 160))}` : ""
+      }</li>`;
+    })
+    .join("");
+  el.innerHTML = `<details><summary>${esc(head)}</summary><ul class="small mb-0 ps-3">${rows}</ul></details>`;
+}
+
+async function pollRunAll() {
+  const r = await adminFetch("/api/admin/inegi-watcher/run-all");
+  if (!fetchOk(r)) return;
+  renderRunAll(r.data);
+  if (runAllTimer) clearTimeout(runAllTimer);
+  if (String(r.data?.status || "") === "running") {
+    runAllTimer = setTimeout(() => void pollRunAll(), 5000);
+  }
+}
+
+async function runAllInstance() {
+  if (
+    !window.confirm(
+      "¿Correr todas las fuentes habilitadas de la instancia de su sesión?\n" +
+        "Una por una: detecta, descarga, empaqueta y aplica solo lo que sea nuevo.\n" +
+        "Puede tardar bastante; el avance se muestra junto al botón."
+    )
+  ) {
+    return;
+  }
+  const r = await adminFetch("/api/admin/inegi-watcher/run-all", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm: true, only_if_new: true }),
+  });
+  if (!fetchOk(r)) {
+    window.alert(r?.data?.detail?.message || r?.data?.message || "No se pudo iniciar «Correr todo (instancia)».");
+    return;
+  }
+  renderRunAll(r.data);
+  runAllTimer = setTimeout(() => void pollRunAll(), 3000);
+}
+
 function esc(s) {
   return String(s ?? "")
     .replace(/&/g, "&amp;")
@@ -634,6 +721,10 @@ function renderShell() {
             <button type="button" class="btn btn-sm btn-warning" id="inegiWatcherPipelineBtn" title="Dry-run → download → package → apply → cleanup">
               Correr todo
             </button>
+            <button type="button" class="btn btn-sm btn-dark" id="inegiWatcherRunAllBtn" title="Pipe completo de todas las fuentes habilitadas de la instancia de la sesión, en serie (solo novedades)">
+              Correr todo (instancia)
+            </button>
+            <span class="small text-muted align-self-center" id="inegiWatcherRunAllStatus"></span>
             <button type="button" class="btn btn-sm btn-outline-danger" id="inegiWatcherDeleteBtn" title="Borra ZIP/meta de staging del UPC actual">
               Borrar staging
             </button>
@@ -4108,6 +4199,10 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
   document.getElementById("inegiWatcherRefreshBtn")?.addEventListener("click", () => {
     void refreshPanel();
   });
+  document.getElementById("inegiWatcherRunAllBtn")?.addEventListener("click", () => {
+    void runAllInstance();
+  });
+  void pollRunAll();
   document.getElementById("inegiWatcherRunBtn")?.addEventListener("click", () => {
     void runDryRun(false);
   });
