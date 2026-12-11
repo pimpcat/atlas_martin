@@ -167,6 +167,9 @@ function navigateWatcherSource(sid, opts = {}) {
   deliverModalShownFor = null;
   denueUeFollowUpShownFor = null;
   if (opts.refresh !== false) void refreshPanel();
+  // Si «Correr todo (instancia)» va en esta fuente, reanuda la barra de abajo.
+  // Cambiar de pestaña solo cambia la vista: no cancela la corrida.
+  void pollRunAll();
 }
 
 function sourcesForFamily(familyId) {
@@ -366,11 +369,32 @@ function iwFetch(path, opts, extraQuery) {
 }
 
 let runAllTimer = null;
+/** Último estado de «Correr todo (instancia)» (para no lanzar follow-ups manuales a medias). */
+let lastRunAllStatus = null;
+
+function isRunAllActive() {
+  const st = String(lastRunAllStatus?.status || "");
+  return st === "running" || st === "run_all_started" || st === "run_all_in_progress";
+}
+
+function formatElapsed(sec) {
+  const n = Number(sec);
+  if (!Number.isFinite(n) || n < 0) return "";
+  const m = Math.floor(n / 60);
+  const s = Math.floor(n % 60);
+  if (m >= 60) {
+    const h = Math.floor(m / 60);
+    return `${h} h ${m % 60} min`;
+  }
+  if (m > 0) return `${m} min ${String(s).padStart(2, "0")} s`;
+  return `${s} s`;
+}
 
 function renderRunAll(data) {
   const el = document.getElementById("inegiWatcherRunAllStatus");
   const btn = document.getElementById("inegiWatcherRunAllBtn");
   if (!el) return;
+  lastRunAllStatus = data || null;
   const st = String(data?.status || "idle");
   const running = st === "running" || st === "run_all_started" || st === "run_all_in_progress";
   if (btn) {
@@ -383,26 +407,34 @@ function renderRunAll(data) {
   }
   const ent = data?.cve_ent ? ` · entidad ${data.cve_ent}` : "";
   const done = `${data?.done ?? 0}/${data?.total ?? 0}`;
+  const elapsedFrom = (sec, iso) => {
+    if (Number.isFinite(Number(sec))) return formatElapsed(sec);
+    const t0 = Date.parse(iso || "");
+    return Number.isFinite(t0) ? formatElapsed((Date.now() - t0) / 1000) : "";
+  };
+  const totalElapsed = elapsedFrom(data?.elapsed_seconds, data?.started_at);
+  const totalNote = totalElapsed ? ` · total ${totalElapsed}` : "";
   if (running) {
-    const t0 = Date.parse(data?.current_started_at || "");
-    const mins = Number.isFinite(t0) ? Math.max(0, Math.floor((Date.now() - t0) / 60000)) : null;
-    const since = mins === null ? "" : ` (${mins} min)`;
+    const curElapsed = elapsedFrom(data?.current_elapsed_seconds, data?.current_started_at);
+    const since = curElapsed ? ` (${curElapsed})` : "";
     const here = data?.current && data.current === currentSourceId;
-    el.textContent = `Instancia${ent}: ${done}${data?.current ? ` · ${data.current}${since}` : ""}${
-      here ? " · avance abajo" : " · abra esa pestaña para ver su avance"
+    el.textContent = `Instancia${ent}: ${done}${totalNote}${data?.current ? ` · ${data.current}${since}` : ""}${
+      here
+        ? " · avance abajo (cambiar de pestaña no cancela)"
+        : " · cambie a esa pestaña para ver la barra (no cancela)"
     }`;
     if (here && !pipelinePollTimer) startPipelinePoll();
     return;
   }
   if (st === "interrupted") {
-    el.textContent = `Instancia${ent}: interrumpida en ${done} (la API se reinició). Vuelva a pulsar «Correr todo (instancia)».`;
+    el.textContent = `Instancia${ent}: interrumpida en ${done}${totalNote} (la API se reinició). Vuelva a pulsar «Correr todo (instancia)».`;
     return;
   }
   const failed = Array.isArray(data?.failed) ? data.failed : [];
   const results = Array.isArray(data?.results) ? data.results : [];
   const head = failed.length
-    ? `Instancia${ent}: terminó ${done} · con error: ${failed.join(", ")}`
-    : `Instancia${ent}: terminó ${done} sin errores`;
+    ? `Instancia${ent}: terminó ${done}${totalNote} · con error: ${failed.join(", ")}`
+    : `Instancia${ent}: terminó ${done}${totalNote} sin errores`;
   if (!results.length) {
     el.textContent = head;
     return;
@@ -411,12 +443,13 @@ function renderRunAll(data) {
   const rows = results
     .map((r) => {
       const cls = !r.ok ? "text-danger" : r.status === "pipeline_done" ? "text-success" : "text-muted";
+      const dur = formatElapsed(r.elapsed_seconds);
       return `<li class="${cls}"><code>${esc(r.source_id)}</code> · ${esc(LABEL[r.status] || r.status)}${
-        r.message ? ` — ${esc(String(r.message).slice(0, 160))}` : ""
-      }</li>`;
+        dur ? ` · ${esc(dur)}` : ""
+      }${r.message ? ` — ${esc(String(r.message).slice(0, 140))}` : ""}</li>`;
     })
     .join("");
-  el.innerHTML = `<details><summary>${esc(head)}</summary><ul class="small mb-0 ps-3">${rows}</ul></details>`;
+  el.innerHTML = `<details open><summary>${esc(head)}</summary><ul class="small mb-0 ps-3">${rows}</ul></details>`;
 }
 
 async function pollRunAll() {
@@ -2533,6 +2566,12 @@ function denueUeFollowUpBannerHtml(summary) {
   if (!isDenue() || !summary) return "";
   const st = String(summary.status || "");
   if (st === "error" || !denueDeliverHasCDenue(summary)) return "";
+  if (isRunAllActive()) {
+    return `
+    <div class="alert alert-secondary py-2 px-3 mt-2 mb-0 small" role="status">
+      <code>ue_den</code> lo actualizará «Correr todo (instancia)» en la fuente Unidades económicas; no hace falta lanzarlo aquí.
+    </div>`;
+  }
   const prefYes = getDenueUeFollowUpPref() === "yes";
   return `
     <div class="alert alert-primary py-2 px-3 mt-2 mb-0" id="iwDenueUeFollowUp" role="region" aria-label="Seguir con indicador Unidades económicas">
@@ -2623,6 +2662,8 @@ function maybeConfirmDenueUeFollowUp(summary, key) {
   if (!isDenue() || !summary || !denueDeliverHasCDenue(summary)) return;
   if (String(summary.status || "") === "error") return;
   if (denueUeFollowUpShownFor === key) return;
+  // En «Correr todo (instancia)» ue_den va después como fuente propia: no preguntar ni lanzar otro pipe.
+  if (isRunAllActive()) return;
   denueUeFollowUpShownFor = key;
   if (getDenueUeFollowUpPref() !== "yes") return;
   const ok = window.confirm(
@@ -4192,6 +4233,7 @@ export async function mountInegiWatcherStudioV2(mountEl, mountToken) {
       lastDeliverSummary = null;
       deliverModalShownFor = null;
       void refreshPanel();
+      void pollRunAll();
     });
   });
   bindSourceTabs();

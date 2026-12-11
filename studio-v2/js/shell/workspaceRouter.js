@@ -66,7 +66,7 @@ import {
   mountInegiWatcherStudioV2,
   teardownInegiWatcherStudioV2,
   VIEW_META as INEGI_WATCHER_META,
-} from "../inegiWatcher/inegiWatcherStudioV2Module.js?v=20261211runall5";
+} from "../inegiWatcher/inegiWatcherStudioV2Module.js?v=20261211timer2";
 import {
   mountNodoStudioV2,
   teardownNodoStudioV2,
